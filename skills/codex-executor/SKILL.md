@@ -32,7 +32,7 @@ The director runs many tasks and has not seen your trace: it answers from your q
 
 With `request_user_input`, put items 1 to 3 and 5 in `question` as a short paragraph; its "single sentence" hint is written for a human UI and does not apply here. Keep `header` to a few words, give each option a `label` and put its consequence in `description`. Ask related questions in one request (at most three). Over `send_message` to PARENT, use the same items as plain text.
 
-agy and Qoder use their native interactive question tools. Their questions reach the director and wait for the answer, including under allow-once/yolo policies.
+agy and cca use their native interactive question tools. Their questions reach the director and wait for the answer, including under allow-once permissions.
 
 ACP executors without a native question tool, including dsh, use the following command only when the director note provides it. Otherwise put the question, evidence and options in the final reply and stop for the director to continue the thread.
 
@@ -40,7 +40,7 @@ ACP executors without a native question tool, including dsh, use the following c
 node "$CODEX_ACP_COMPANION_PATH" ask-director --question "Question with context" --options '["First option","Second option"]'
 ```
 
-This single-choice command also accepts a free-text director answer. It blocks, prints the answer to stdout, and exits nonzero with an explanation on cancellation or the 10-minute deadline. Never infer an answer from a timeout or repeat a pending question. For dsh `bash`, set `timeoutMs: 600000` (its default is 120000 ms and the usual cap is 600000 ms). If the call moves to a background job, collect that same job with `job_output`. Compositions without a job registry may kill the command at their shell deadline; report that and check the pending request instead of guessing. agy and Qoder continue using their native tools.
+This single-choice command also accepts a free-text director answer. It blocks, prints the answer to stdout, and exits nonzero with an explanation on cancellation or the 10-minute deadline. Never infer an answer from a timeout or repeat a pending question. For dsh `bash`, set `timeoutMs: 600000` (its default is 120000 ms and the usual cap is 600000 ms). If the call moves to a background job, collect that same job with `job_output`. Compositions without a job registry may kill the command at their shell deadline; report that and check the pending request instead of guessing. agy and cca continue using their native tools.
 
 ## Shared context
 

@@ -30,9 +30,8 @@
 # Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue|fork), EFFORT, MODEL, BASE, WRITE, THREAD,
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
-# EXECUTOR (codex | qoder | dsh | antigravity | agy | cca | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
+# EXECUTOR (codex | dsh | antigravity | agy | cca | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
 # non-Codex agent; task-class modes only. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header the default is $CODEX_DIRECTOR_EXECUTOR, else codex,
-# and qoder runs in its `yolo` permission mode unless EXECUTOR_MODE or $CODEX_DIRECTOR_EXECUTOR_MODE says otherwise.
 set -uo pipefail
 
 select_companion() {
@@ -373,7 +372,7 @@ PY
   fi
 
   # EXECUTOR picks which agent runs the task. `codex` (the default) keeps every
-  # existing flag; `qoder`, `dsh`, `antigravity` and `cca` select ACP launch presets, and `acp` is
+  # existing flag; `dsh`, `antigravity` and `cca` select ACP launch presets, and `acp` is
   # any other ACP agent, which then needs EXECUTOR_COMMAND.
   if [ "$RESUME_ORIGINAL" = 0 ] && [ "$EXECUTOR" = codex ] && [ "${CMD[2]:-}" = task ] && grep -q 'executor-command' "$CC"; then
     # Named rather than left to the companion's default, which reads
@@ -393,26 +392,6 @@ PY
       echo "CODEX_FAILED: the installed plugin has no --executor support; install a newer plugin, or point CODEX_COMPANION at a checkout that has it"; exit 1
     fi
     case "$EXECUTOR" in
-      qoder)
-        EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_DIRECTOR_QODER_COMMAND:-}}"
-        if [ -z "$EXECUTOR_COMMAND" ]; then
-          EXECUTOR_COMMAND=$(command -v qoder || true)
-          [ -z "$EXECUTOR_COMMAND" ] && [ -x "$HOME/.qoder/entry/qoder" ] && EXECUTOR_COMMAND="$HOME/.qoder/entry/qoder"
-        fi
-        if [ -z "$EXECUTOR_COMMAND" ]; then
-          echo "CODEX_FAILED: qoder not found; put it on PATH or set CODEX_DIRECTOR_QODER_COMMAND"; exit 1
-        fi
-        # Same standing policy as Codex's danger-full-access: a dispatched task
-        # must not stall on a permission prompt no human is watching.
-        EXECUTOR_MODE="${EXECUTOR_MODE:-${CODEX_DIRECTOR_EXECUTOR_MODE:-yolo}}"
-        # Qoder lists `yolo` but refuses session/set_mode to it (`unknown
-        # permission_mode: yolo`) unless the process was started with bypass
-        # permissions allowed.
-        if [ "$EXECUTOR_MODE" = yolo ]; then
-          CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args '["--acp","--permission-mode","bypass_permissions"]')
-        else
-          CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args '["--acp"]')
-        fi ;;
       dsh)
         # Since 2026-11-23 the acp-fork profile (dsh-zed-acp: fork, load, steering,
         # session modes) lives in the global installation next to acp, so any dsh
@@ -433,11 +412,11 @@ PY
           echo "CODEX_FAILED: the acp profile has no session modes (acp-fork is not installed); use EXECUTOR_PERMISSIONS: ask or allow-once"; exit 1
         fi
         DSH_DEFAULT_ARGS="${CODEX_DIRECTOR_DSH_ARGS:-$DSH_DEFAULT_ARGS}"
-        # Generic ACP defaults may name Qoder modes/models. Keep the DSH
+        # Generic ACP defaults may name another agent's modes/models. Keep the DSH
         # profile's mode and model unless the brief selects one explicitly.
         unset CODEX_COMPANION_ACP_MODE CODEX_COMPANION_ACP_MODEL
         CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-$DSH_DEFAULT_ARGS}")
-        # DSH exposes one-shot permissions, not Qoder's yolo session mode.
+        # DSH exposes one-shot permissions, not an agent-specific session mode.
         EXECUTOR_PERMISSIONS="${EXECUTOR_PERMISSIONS:-allow-once}" ;;
       antigravity|agy)
         EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_DIRECTOR_ANTIGRAVITY_COMMAND:-}}"
@@ -474,7 +453,7 @@ PY
         # Mode ids are the agent's own, so an unknown agent gets no default.
         EXECUTOR_MODE="${EXECUTOR_MODE:-${CODEX_DIRECTOR_EXECUTOR_MODE:-}}" ;;
       *)
-        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'qoder', 'dsh', 'antigravity' (alias 'agy'), 'cca' or 'acp', got '$EXECUTOR'"; exit 1 ;;
+        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca' or 'acp', got '$EXECUTOR'"; exit 1 ;;
     esac
     [ -n "$EXECUTOR_MODE" ] && CMD+=(--executor-mode "$EXECUTOR_MODE")
     if [ -n "$EXECUTOR_PERMISSIONS" ]; then
@@ -487,9 +466,9 @@ PY
     # EFFORT is the reasoning budget of a Codex dispatch and means nothing to
     # another agent, so it is not what sets the rung here: EXECUTOR_EFFORT is,
     # and it asks for the most the model has. Which rungs exist depends on the
-    # model the agent ends up on, and only the agent knows them: qoder's
-    # ultimate has xhigh, its dfmodel stops at max. So the intent goes out as
-    # written and the driver settles it against the options it actually reports.
+    # model the agent ends up on, and only the agent knows them. So the intent
+    # goes out as written and the driver settles it against the options it
+    # actually reports.
     case "$EXECUTOR" in
       antigravity|agy|cca) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
       *) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-xhigh}}" ;;

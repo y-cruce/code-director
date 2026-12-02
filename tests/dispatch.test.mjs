@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../skills/code-director/scripts/dispatch.sh", import.meta.url));
 
-test("ACP presets start and continue without inheriting Qoder modes or models", (t) => {
+test("ACP presets start and continue without inheriting generic ACP modes or models", (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-dispatch-test-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const companion = path.join(cwd, "companion.mjs");
@@ -29,7 +29,7 @@ else {
   const env = { ...process.env, CODEX_COMPANION: companion, CODEX_DIRECTOR_DSH_COMMAND: "/custom/dsh",
     CODEX_DIRECTOR_ANTIGRAVITY_COMMAND: "/custom/agy",
     CLAUDE_CONFIG_DIR: cwd, RECORDING: recording, TMPDIR: cwd,
-    CODEX_COMPANION_ACP_MODE: "yolo", CODEX_COMPANION_ACP_MODEL: "qoder-only-model" };
+    CODEX_COMPANION_ACP_MODE: "other-agent-mode", CODEX_COMPANION_ACP_MODEL: "other-agent-model" };
   // The dsh lookup reads $DSH_HOME/profiles/acp-fork; a DSH_HOME inherited from a dsh-hosted
   // shell would point the test at the real profile store instead of the fake $HOME.
   delete env.DSH_HOME;
@@ -158,7 +158,7 @@ else {
     ].filter(Boolean).join("\n");
     const runPath = row.hasPath ? `${path.dirname(pathCca)}${path.delimiter}${env.PATH}` : "/usr/bin:/bin";
     const selected = spawnSync("bash", [SCRIPT, "dispatch"], {
-      cwd, env: { ...env, HOME: home, PATH: runPath, CODEX_DIRECTOR_EXECUTOR_MODE: "yolo" }, encoding: "utf8",
+      cwd, env: { ...env, HOME: home, PATH: runPath, CODEX_DIRECTOR_EXECUTOR_MODE: "other-agent-mode" }, encoding: "utf8",
       input: `MODE: investigate\nNAME: ${row.name}\nCWD: ${cwd}\nEXECUTOR: cca\n${headers ? `${headers}\n` : ""}\nInspect.\n`
     });
     if (row.missing) {
