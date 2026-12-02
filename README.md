@@ -188,7 +188,7 @@ ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-execut
 
 The directory link includes `scripts/context.sh` and keeps the installed skill synchronized with this checkout. A new Antigravity session discovers it.
 
-Claude Code ACP (`EXECUTOR: cca`, or `executor: "cca"`) looks up `EXECUTOR_COMMAND`, executable `~/.local/bin/cc-acp`, then `claude-agent-acp` on PATH, with `EXECUTOR_ARGS` defaulting to `[]`, `EXECUTOR_MODE` to `bypassPermissions`, and `EXECUTOR_PERMISSIONS` to `allow-once`. New `cca` sessions without an explicit `EXECUTOR_EFFORT` default in the driver by the active model's name (or `description` on `default` rows): DeepSeek Flash defaults to `max`, and GLM-5.4 or other models default to `high`. On `continue`, `cca` re-applies the thread's last confirmed effort unless overridden. It supports `fork`, `_session/steering` (`midTurnSteer: true`), and native `AskUserQuestion` forms.
+Claude Code ACP (`EXECUTOR: cca`, or `executor: "cca"`) looks up `EXECUTOR_COMMAND`, executable `~/.local/bin/cc-acp`, then `claude-agent-acp` on PATH, with `EXECUTOR_ARGS` defaulting to `[]`, `EXECUTOR_MODE` to `bypassPermissions`, and `EXECUTOR_PERMISSIONS` to `allow-once`. New `cca` sessions without an explicit `EXECUTOR_EFFORT` default to `high`. On `continue`, `cca` re-applies the thread's last confirmed effort unless overridden. It supports `fork`, `_session/steering` (`midTurnSteer: true`), and native `AskUserQuestion` forms.
 
 `MODEL` names the executor's own model.
 
