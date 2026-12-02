@@ -167,7 +167,7 @@ path/to/b.py  -- 可疑
 4. Judge every finding (see "Judging review findings") and send the accepted ones as `continue` with `write: true` to the implementation thread. A problem gets one review round: reviewers keep finding ever rarer defensive cases, so further rounds do not converge. Verify the fixes with tests; a fix that is still wrong goes back as another `continue` that you judge yourself.
 5. Wrap up: compare the diff with the approved plan and send anything beyond it back as a `continue` that removes it; run the tests or verification command, spot-check one or two `file:line` claims, and report to the user.
 
-Questions and investigations need one `investigate`; the user's follow-up questions on the same topic go to `continue` in its thread.
+Questions and investigations need one `investigate`; the user's follow-up questions on the same topic go to `continue` in its thread. When an investigation stalls (a round comes back with no cause you can check, or a job keeps repeating one line of digging past ~15 minutes), follow `references/stalled-problems.md`.
 
 ## What not to delegate
 
@@ -220,4 +220,5 @@ When early information starts getting lost, run `/codex:transfer` to turn the se
 
 - `references/executors.md`: Antigravity, the executor for design and implementation; dsh and other ACP agents when the user names one.
 - `references/worktrees.md`: creating and removing worktrees for parallel writers.
+- `references/stalled-problems.md`: a stalled investigation: relax to a checkable intermediate target, fan out on it, keep a dead-end list, tighten step by step, then consolidate.
 - `references/cli.md`: the Bash forms when the `mcp__codex__*` tools are missing, the event stream for headless sessions, and cleaning stale rows in the tasks pane.
