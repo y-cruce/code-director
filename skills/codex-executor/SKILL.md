@@ -18,7 +18,7 @@ A director assigned you this task. These rules apply to Codex and ACP executors 
 - When the brief asks for a plan, deliver the plan and stop without editing files: the director approves the scope before any code is written. Plan the smallest change that meets the stated goal: the files and functions, roughly how many lines, and the existing code it reuses. List optional extensions separately, each with its cost.
 - Build only the scope the brief approves. Leave out fallbacks for rare states, options nobody asked for, and copies of existing logic (extract and share it instead), and leave code the change does not need as it is. When you believe something beyond the scope is required, ask the director, naming the concrete failure it prevents.
 - Before delivery, run the tests or commands relevant to the change, within the authorized scope, and report each as passed or failed (see "Delivery").
-- Do not write phase or session summaries, write memory, or coordinate with other tasks. The director owns those; tell it what other tasks need to know.
+- Do not write phase or session summaries, write to the director's memory, or coordinate with other tasks. The director owns those; tell it what other tasks need to know. Your own memory system, if you have one, works as usual.
 
 ## Asking the director
 
