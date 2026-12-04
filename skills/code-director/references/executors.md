@@ -1,6 +1,6 @@
 # Executors other than Codex
 
-Use Antigravity (`agy`) first for investigation, debugging and implementation, backend and frontend alike, unless the user chooses another executor. Omitted `executor` uses `$CODEX_DIRECTOR_EXECUTOR`, else Codex; explicitly use `executor: "codex"` when required. Reviews stay on Codex. Both `continue` and `fork` ignore this default and restore their thread's executor, command and arguments; explicit mismatches are rejected. Set `executor` on `mcp__codex__dispatch` (the `EXECUTOR:` Bash header).
+Route tasks as "Executor routing" in SKILL.md says: Codex for unknown causes, Antigravity (`agy`) for design, implementation, targeted checks and all frontend work, unless the user chooses another executor. Omitted `executor` uses `$CODEX_DIRECTOR_EXECUTOR`, else Codex; explicitly use `executor: "codex"` when required. Native `review` and `adversarial-review` run on Codex; agy reviews run as read-only `investigate` tasks. Both `continue` and `fork` ignore this default and restore their thread's executor, command and arguments; explicit mismatches are rejected. Set `executor` on `mcp__codex__dispatch` (the `EXECUTOR:` Bash header).
 
 | `executor` | Agent | `fork` (`mode: "fork"`) | Extra fields |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Antigravity CLI setup and rollback details are in the plugin's `scripts/agy-acp/
 
 **What you lose off Codex:**
 
-- Native `review` and `adversarial-review` modes are refused: they use Codex's own review, which has no ACP equivalent. Frontend reviews (and user-requested agy reviews) still go to agy as `investigate` tasks with a read-only review brief.
+- Native `review` and `adversarial-review` modes are refused: they use Codex's own review, which has no ACP equivalent. Reviews of changes Codex wrote, frontend reviews and user-requested agy reviews go to agy as `investigate` tasks with a read-only review brief.
 - Manual context compaction (`dispatch.sh compact`) and extra workspace roots (`WORKSPACE_ROOTS`) are Codex-only.
 - `effort` does not reach the agent. ACP uses `executor_effort` (or `$CODEX_DIRECTOR_EXECUTOR_EFFORT`) with values advertised by the agent.
 - ACP notes use `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"`; they produce the same `director.notified` event as Codex and continue working. agy and cca use native questions; dsh uses `ask-director`. Question and permission requests expire after ten minutes and interrupt the active turn. Only Monitor mode sends periodic unanswered-question reminders.
