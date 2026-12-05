@@ -1,6 +1,6 @@
 # Stalled problems: relax, ratchet, consolidate
 
-Use this when a problem has stalled: an investigation round came back without a cause you can check, or a job past ~15 minutes keeps repeating one line of digging. Change the question before adding executors.
+Use this when a problem has stalled: an investigation round came back without a cause you can check, or a job keeps repeating one line of digging without new evidence. Change the question before adding executors.
 
 The pattern comes from the deterministic linear-time MST result (ECCC TR26-339, §1.4). Asking directly for the final result failed. A weaker target that still beat the best known bound succeeded first, then a chain of small improvements, then one final batch given the whole history; the authors verified and simplified the result. The paper does not say how its 15 agents coordinated or whether fewer would have done, so nothing here depends on the number of executors.
 
