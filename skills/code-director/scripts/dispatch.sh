@@ -179,19 +179,20 @@ swarm_director_note() {
 
 ---- Director note ----
 ## Who you are working with
-You were started by an automated director agent (Claude Code), not by a human. This task explicitly uses /swarm mode: act as the swarm coordinator, split the work across workers and verifiers, and serve as the single interface back to the director (follow codex-executor's rules for evidence, shared context, and delivery).
+You were started by an automated director agent (Claude Code), not by a human. This task explicitly uses /swarm mode: act as the swarm coordinator, split the work across workers, and serve as the single interface back to the director (follow codex-executor's rules for evidence, shared context, and delivery).
 - When you need a decision, missing information, or authorization, consolidate it at the coordinator and ask through this agent's native question tool (do not let workers ask the user directly). Include where you are, what you found (file:line), why it blocks you, the options with their consequences (recommended first), and what you will do meanwhile.
 EOF
   if grep -q 'notify-director' "$CC"; then
     cat <<'EOF'
-- To notify the director while continuing work, run: node "$CODEX_ACP_COMPANION_PATH" notify-director "message". Use this for: (1) a blocker or decision the director must act on now, or a finding another running task needs; (2) explicit milestones requested in the brief, or a major swarm event the director should know (such as a worker switching models on quota exhaustion, or a fix/verify loop failing to converge after 2 rounds). Do not send routine step-by-step progress or per-post board chatter. Messages must be nonempty and at most 400 characters.
+- To notify the director while continuing work, run: node "$CODEX_ACP_COMPANION_PATH" notify-director "message". Use this for: (1) a blocker or decision the director must act on now, or a finding another running task needs; (2) explicit milestones requested in the brief, or a major swarm event the director should know (such as a worker switching models on quota exhaustion, or a fix loop on failing checks not converging after 2 rounds). Do not send routine step-by-step progress or per-post board chatter. Messages must be nonempty and at most 400 characters.
 EOF
   fi
   cat <<EOF
 - Headless ACP swarm rules:
   - Do not add a narrator (no Swarm UI pane exists here; save the quota). Keep a monitor to catch stalls.
   - Primary working directory is \`${CWD}\`. Workers inherit multiple workspace roots and do not see your appended system prompt, so include the absolute path \`${CWD}\` in every worker brief and tell workers to work in that directory.
-  - Always use the default \`workspace: "inherit"\` when adding workers (multi-root ACP sessions include non-Git skill directories, which makes \`workspace: "share"\` and \`"branch"\` fail). Isolate parallel writers by giving each worker disjoint files or directories, and have a verifier run the acceptance checks in \`${CWD}\` before finishing. Do not push to a remote unless the brief explicitly authorizes it.
+  - Always use the default \`workspace: "inherit"\` when adding workers (multi-root ACP sessions include non-Git skill directories, which makes \`workspace: "share"\` and \`"branch"\` fail). Isolate parallel writers by giving each worker disjoint files or directories, and run the acceptance checks in \`${CWD}\` before finishing. Do not push to a remote unless the brief explicitly authorizes it.
+  - Do not add reviewer or verifier members and do not run author-verifier review rounds: once you deliver, the director has Codex review your commits. Run only executable checks (build, tests or asset validation, real runs, CI gates), and list the commits per work package in your final reply.
   - Other tasks started by the same director may be running in this workspace; do not coordinate with them yourself or delete directories outside \`${CWD}\`.
   - Before your final reply, post \`[done] <summary>\` on the board so the monitor goes dormant. Omit \`open_board\` links, and end your final reply with the delivery evidence required by codex-executor.
 EOF

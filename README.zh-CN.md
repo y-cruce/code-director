@@ -177,7 +177,7 @@ agy 本轮活跃时可以 steer，包括命令运行期间。若 agy 在命令�
 
 `agy` 是 `antigravity` 的等价别名，`executor` 字段和 `EXECUTOR` 头部都接受这两种写法，也可交替续接同一会话。技能安装路径是指向本 checkout 的软链接，新开的 Claude Code 会话会读取更新后的技能。旧版插件的工具选项尚无这两个名称时，技能会通过已有的 `executor: "acp"` 调用服务，传入绝对 CLI 路径、`["acp"]` 参数和 `allow-once` 权限；Bash 的两种执行器写法也均可用。
 
-针对需要内部拆块并行和 `author ↔ verifier` 闭环的大型复杂任务，可在派给 `agy`/`antigravity` 的新建 `investigate`/`implement` 任务上显式开启 `swarm: true`（Bash 头部 `SWARM: yes`）。`dispatch.sh` 会把 `/swarm ` 置于 prompt 第 0 字符以确保 `agy acp` 展开原生 swarm 技能，并在末尾附加无头 swarm 约束（不拉 `narrator`、保留 `monitor`、向每个 worker 传入绝对 `CWD`、并行写手使用 `workspace: "inherit"` 并按互不重叠文件/目录分工——多根目录 ACP 会话含非 Git 技能目录不支持 `share`/`branch`、并在 `CWD` 验收后再发 `[done]`）；插件侧同步切分多轮唤醒消息，并在任务面板展示可读的 swarm 工具标题与成员状态。Swarm 为显式按需启用且配额消耗较快；worker 运行期间主 ACP 流无事件推送，`status` 会自动读取本机 swarm 状态补充成员列表、最新板消息和真实活跃时间，超长任务也可在任务书中按需约定关键里程碑通过 `notify-director` 主动推送。
+针对需要内部拆块并行的大型复杂任务，可在派给 `agy`/`antigravity` 的新建 `investigate`/`implement` 任务上显式开启 `swarm: true`（Bash 头部 `SWARM: yes`）。`dispatch.sh` 会把 `/swarm ` 置于 prompt 第 0 字符以确保 `agy acp` 展开原生 swarm 技能，并在末尾附加无头 swarm 约束（不拉 `narrator`、保留 `monitor`、向每个 worker 传入绝对 `CWD`、并行写手使用 `workspace: "inherit"` 并按互不重叠文件/目录分工——多根目录 ACP 会话含非 Git 技能目录不支持 `share`/`branch`、不设评审或校验成员、只跑可执行检查并按工作包列出提交号、并在 `CWD` 验收后再发 `[done]`；交付后由 Codex 评审这些提交）；插件侧同步切分多轮唤醒消息，并在任务面板展示可读的 swarm 工具标题与成员状态。Swarm 为显式按需启用且配额消耗较快；worker 运行期间主 ACP 流无事件推送，`status` 会自动读取本机 swarm 状态补充成员列表、最新板消息和真实活跃时间，超长任务也可在任务书中按需约定关键里程碑通过 `notify-director` 主动推送。
 
 在本 checkout 中给 Antigravity CLI 和 ACP 安装共享执行技能：
 
