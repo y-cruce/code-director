@@ -208,7 +208,7 @@ Codex 的上下文窗口很大，一个线程会记住它读过的所有代码�
 - 同一个问题按顺序推进的后续派发（继续调查、追问、按调查结果实现、修 review 问题）都用 `MODE: continue`，头部带上这个 `THREAD:`。
 - 两个以上并行任务都要依赖同一次前置排查或上下文（比如一次调查后分到多个 worktree 并行写实现，或在不改动原线程的前提下试另一套做法），用 `MODE: fork` 搭配源线程的 `THREAD:`。源线程必须已跑完闲置，`CWD:` 仍填源线程目录，要在 worktree 里改文件就把 worktree 绝对路径写进任务书；分叉线程后续再追问时，对它返回的新 `THREAD:` 执行 `MODE: continue`。预计要从某次调查分叉时，把这次调查派给支持 fork 的执行器（`codex`、`cca` 或使用 `acp-fork` 的 `dsh`）；agy 线程只能 continue。
 - 按下一步需要的上下文选线程。调查、验证或方案得出结论后，按结论实现或做端到端验证都续那个线程，从只读转为写代码、改动别的文件也一样。任务书要让新任务去读某个线程写的报告时，直接交给那个线程；该线程还在跑，就用 `message --queue` 把下一步排给它。评审和独立二审始终新建线程。
-- 实现分两轮，在同一个线程上做：先用 `investigate` 只出最小方案、不改文件；Claude 删减并批准后，再用 `continue` 加 `WRITE: yes` 按批准的范围实现。
+- 实现分两轮，在同一个线程上做：先用 `investigate` 只出最小方案、不改文件；Claude 删减并批准后，再用 `continue` 加 `WRITE: yes` 按批准的范围实现。简单任务跳过方案轮，直接派给 agy 一次 `implement` 做完。简单任务要同时满足四条：需求已由用户或已批准的设计稿定下；只在一个仓库里按现有结构增加内容，不新建模块；不改公共接口、数据结构、线上默认路径，不写生产数据、不碰资金；结果能直接验证。
 - 长期闲置的 Codex 线程上下文过重时，可在下次 `continue` 前运行 `bash ~/.claude/skills/code-director/scripts/dispatch.sh compact (<job-id> | --thread <thread-id>) [--cwd <repo>]` 手动压缩上下文（仅限闲置的 Codex 线程；输出 `COMPACTED [job=<id>] thread=<thread>`、`COMPACT_FAILED ...`，旧版插件输出 `COMPACT_UNSUPPORTED:` 并以退出码 2 返回）。
 - dispatch.sh 会核对请求的线程和插件即将续的线程是否一致，不一致就报 `THREAD_MISMATCH`，不会悄悄续到错的线程上。
 
