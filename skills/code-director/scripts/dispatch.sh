@@ -30,7 +30,7 @@
 # Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue), EFFORT, MODEL, BASE, COMMIT (Freehand reviews), WRITE, THREAD,
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
-# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
+# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | fhd | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
 # non-Codex agent. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header, review/adversarial-review default to freehand; other modes default to $CODEX_DIRECTOR_EXECUTOR, else codex.
 set -uo pipefail
 
@@ -257,6 +257,7 @@ do_launch() {
     case "$MODE" in review|adversarial-review) EXECUTOR="${EXECUTOR:-freehand}" ;; esac
     EXECUTOR="${EXECUTOR:-${CODEX_DIRECTOR_EXECUTOR:-codex}}"
   fi
+  if [ "$EXECUTOR" = fhd ]; then EXECUTOR=freehand; fi
 
   case "$SWARM" in
     ""|no|false) SWARM="" ;;
@@ -479,7 +480,7 @@ PY
         # Mode ids are the agent's own, so an unknown agent gets no default.
         EXECUTOR_MODE="${EXECUTOR_MODE:-${CODEX_DIRECTOR_EXECUTOR_MODE:-}}" ;;
       *)
-        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' or 'acp', got '$EXECUTOR'"; exit 1 ;;
+        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' (alias 'fhd') or 'acp', got '$EXECUTOR'"; exit 1 ;;
     esac
     [ -n "$EXECUTOR_MODE" ] && CMD+=(--executor-mode "$EXECUTOR_MODE")
     if [ -n "$EXECUTOR_PERMISSIONS" ]; then

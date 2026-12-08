@@ -255,6 +255,7 @@ else {
   fs.writeFileSync(pathFreehand, "#!/usr/bin/env python3\n", { mode: 0o755 });
   for (const row of [
     { name: "default args without model or effort", hasLocal: true, hasPath: true, expectedCommand: freehandLauncher, expectedArgs: ["acp"] },
+    { name: "fhd alias normalizes to freehand", executor: "fhd", hasLocal: true, hasPath: true, expectedCommand: freehandLauncher, expectedArgs: ["acp"] },
     { name: "MODEL and EXECUTOR_EFFORT placed before acp without companion flags", hasLocal: false, hasPath: true,
       model: "gpt-6.2-sol", effort: "medium", expectedCommand: freehandLauncher,
       expectedArgs: ["--model", "gpt-6.2-sol", "--effort", "medium", "acp"] },
@@ -282,7 +283,7 @@ else {
     const selected = spawnSync("bash", [SCRIPT, "dispatch"], {
       cwd, env: { ...env, HOME: home, PATH: runPath, CODEX_DIRECTOR_FREEHAND_COMMAND: "",
         CODEX_COMPANION_ACP_EFFORT: "low" }, encoding: "utf8",
-      input: `MODE: investigate\nNAME: ${row.name}\nCWD: ${cwd}\nEXECUTOR: freehand\n${headers ? `${headers}\n` : ""}\nInspect.\n`
+      input: `MODE: investigate\nNAME: ${row.name}\nCWD: ${cwd}\nEXECUTOR: ${row.executor ?? "freehand"}\n${headers ? `${headers}\n` : ""}\nInspect.\n`
     });
     if (row.missing) {
       assert.notEqual(selected.status, 0, selected.stdout + selected.stderr);
@@ -299,6 +300,16 @@ else {
     assert.equal(args.includes("--executor-model"), false, row.name);
     assert.equal(args.includes("--executor-effort"), false, row.name);
   }
+  const fhdContinued = spawnSync("bash", [SCRIPT, "dispatch"], {
+    cwd,
+    env,
+    encoding: "utf8",
+    input: `MODE: continue\nNAME: fhd continue alias\nCWD: ${cwd}\nEXECUTOR: fhd\nTHREAD: freehand-thread\n\nContinue.\n`
+  });
+  assert.equal(fhdContinued.status, 0, fhdContinued.stdout + fhdContinued.stderr);
+  const fhdContinuedArgs = JSON.parse(fs.readFileSync(recording, "utf8"));
+  assert.equal(fhdContinuedArgs[fhdContinuedArgs.indexOf("--executor-preset") + 1], "freehand");
+  assert.equal(fhdContinuedArgs.includes("--executor"), false);
   const continued = spawnSync("bash", [SCRIPT, "dispatch"], {
     cwd,
     env: { ...env, CODEX_DIRECTOR_EXECUTOR: "agy" },
