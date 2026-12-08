@@ -153,7 +153,7 @@ NAME: worker 回答子命令
 
 ### 执行器
 
-`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。需要 Codex 时显式传 `executor: "codex"`。review 不受该默认值影响。`continue` 和 `fork` 都会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。`fork` 支持 `codex`、`cca` 和使用 `acp-fork` 的 `dsh`；`agy`（`agy acp` 1.5.6）与 PATH 上的 `dsh`（`acp`）未声明 `session/fork`，调用时会返回 `UNSUPPORTED_CAPABILITY`。技能让一个任务由一个执行器从头做到尾：难点在找不明原因的交给 Codex，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）。其他执行器放在并行环节：辅助排查，以及凡要出方案或设计都由 Codex 和 agy 各出一份对照。评审交给没写这份改动的执行器；使用 agy 做评审（包括前端评审）时，走只读 `investigate`。
+`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。需要 Codex 时显式传 `executor: "codex"`。review 不受该默认值影响。`continue` 和 `fork` 都会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。`fork` 支持 `codex`、`cca` 和使用 `acp-fork` 的 `dsh`；`agy`（`agy acp` 1.5.6）、`freehand`（`freehand acp`）与 PATH 上的 `dsh`（`acp`）未声明 `session/fork`，调用时会返回 `UNSUPPORTED_CAPABILITY`。技能让一个任务由一个执行器从头做到尾：难点在找不明原因的交给 Codex，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）。其他执行器放在并行环节：辅助排查，以及凡要出方案或设计都由 Codex 和 agy 各出一份对照。评审交给没写这份改动的执行器；使用 agy 做评审（包括前端评审）时，走只读 `investigate`。
 
 旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。ACP 命令只在所选 companion 支持时写入调度说明，否则 dsh 把需要回答的问题写进最终回复。
 
@@ -163,6 +163,7 @@ NAME: worker 回答子命令
 | `dsh` | 走 ACP 的 DeepSeek Harness；依次查找 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_DSH_COMMAND`、PATH 上的 `dsh`；默认参数取 `CODEX_DIRECTOR_DSH_ARGS`，未设时装了 `acp-fork` profile 就用它 | `EXECUTOR_ARGS`、`EXECUTOR_MODE`（社区 profile 的 `default`/`plan`）、`EXECUTOR_PERMISSIONS`（默认 `allow-once`，可改为 `ask`） |
 | `antigravity`（别名 `agy`） | CLI 自带的 `agy acp`；优先 `~/.local/bin/agy`，其次 PATH；用 `EXECUTOR_COMMAND` 或 `CODEX_DIRECTOR_ANTIGRAVITY_COMMAND` 覆盖 | `EXECUTOR_ARGS`、`EXECUTOR_MODE`、`EXECUTOR_PERMISSIONS`（默认 `allow-once`，可改为 `ask`）、`SWARM`（新建 `investigate`/`implement` 时传 `yes`） |
 | `cca` | 走 ACP 的 Claude Code（`claude-agent-acp`）；依次查找 `EXECUTOR_COMMAND`、`~/.local/bin/cc-acp`、PATH 上的 `claude-agent-acp` | `EXECUTOR_ARGS`（默认 `[]`）、`EXECUTOR_MODE`（默认 `bypassPermissions`）、`EXECUTOR_PERMISSIONS`（默认 `allow-once`，可改为 `ask`）、`MODEL`、`EXECUTOR_EFFORT` |
+| `freehand` | 走 ACP 的 Freehand（`freehand acp`）；默认启动器 `freehand-acp.sh` 先用 `session.set_trust` 信任 `cwd`，再按 `CODEX_DIRECTOR_FREEHAND_COMMAND`、`~/.local/bin/freehand`、PATH 查找并执行 `freehand acp` | `EXECUTOR_ARGS`（默认 `["acp"]`）、`MODEL`（转为 `acp` 前的 `--model`）、`EXECUTOR_EFFORT`（转为 `acp` 前的 `--effort`） |
 | `acp` | 任何在 stdio 上说 Agent Client Protocol 的 agent | `EXECUTOR_COMMAND`（必填）、`EXECUTOR_ARGS`（JSON 数组）、`EXECUTOR_MODE` |
 
 DSH 依次查找显式 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_DSH_COMMAND`、PATH 上的 `dsh`。默认参数优先取 `CODEX_DIRECTOR_DSH_ARGS`（JSON 数组）；未设置时，`$DSH_HOME` 里装了 `acp-fork` profile 就默认 `["--profile","acp-fork"]`，否则 `["--profile","acp"]`（原生 `acp` profile 没有会话模式，会拒绝 `EXECUTOR_MODE`）。`EXECUTOR_ARGS` 优先于所有默认参数。`acp-fork` 是装在全局 dsh（`0.2.2-rc.5`）里的社区插件 `@8kugames/dsh-zed-acp` `0.3.11`，与 web 共用 `~/.dsh`；原先 `~/.local/share/dsh-fork/` 下的独立运行时已于 2026-11-23 退役。
@@ -189,6 +190,8 @@ ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-execut
 目录软链接包含 `scripts/context.sh`，技能随本 checkout 更新，新建 Antigravity 会话即可发现它。
 
 Claude Code ACP（`EXECUTOR: cca`，原生工具传 `executor: "cca"`）依次查找 `EXECUTOR_COMMAND`、可执行的 `~/.local/bin/cc-acp`、PATH 上的 `claude-agent-acp`；默认参数 `[]`，默认模式 `bypassPermissions`，默认权限 `allow-once`。新建 `cca` 会话未显式指定 `EXECUTOR_EFFORT` 时默认 `high`。`cca` 续接会话时自动恢复该线程上次确认生效的 effort（显式覆盖除外）。支持 `fork`、`_session/steering`（`midTurnSteer: true`）和原生 `AskUserQuestion` 提问。
+
+Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器先调用 Freehand 自身的 `session.set_trust` 将任务 `cwd` 标记为信任（新建 linked worktree 也能正常加载 `AGENTS.md` 与项目技能），再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放；不支持 `fork` 和运行中 `steer`（改用 `queue` 或 `interrupt`）。
 
 `MODEL` 指的是执行器自己的模型。
 

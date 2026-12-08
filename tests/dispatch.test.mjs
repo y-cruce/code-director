@@ -176,6 +176,56 @@ else {
     if (row.effort) assert.equal(value("--executor-effort"), row.effort, row.name);
     else assert.equal(args.includes("--executor-effort"), false, row.name);
   }
+  const freehandLauncher = path.join(path.dirname(SCRIPT), "freehand-acp.sh");
+  const pathFreehand = path.join(cwd, "freehand-bin/freehand");
+  fs.mkdirSync(path.dirname(pathFreehand), { recursive: true });
+  fs.writeFileSync(pathFreehand, "#!/usr/bin/env python3\n", { mode: 0o755 });
+  for (const row of [
+    { name: "default args without model or effort", hasLocal: true, hasPath: true, expectedCommand: freehandLauncher, expectedArgs: ["acp"] },
+    { name: "MODEL and EXECUTOR_EFFORT placed before acp without companion flags", hasLocal: false, hasPath: true,
+      model: "gpt-6.2-sol", effort: "medium", expectedCommand: freehandLauncher,
+      expectedArgs: ["--model", "gpt-6.2-sol", "--effort", "medium", "acp"] },
+    { name: "MODEL and EXECUTOR_EFFORT placed before explicit EXECUTOR_ARGS", hasLocal: false, hasPath: true,
+      model: "gpt-6.2-sol", effort: "high", args: ["--provider", "openai-chat", "acp"], expectedCommand: freehandLauncher,
+      expectedArgs: ["--model", "gpt-6.2-sol", "--effort", "high", "--provider", "openai-chat", "acp"] },
+    { name: "explicit EXECUTOR_COMMAND overrides launcher", hasLocal: false, hasPath: false,
+      command: "/custom/freehand", expectedCommand: "/custom/freehand", expectedArgs: ["acp"] },
+    { name: "missing freehand fails", hasLocal: false, hasPath: false, missing: true }
+  ]) {
+    const home = path.join(cwd, `freehand-${row.name.replace(/\W+/g, "-")}`);
+    fs.mkdirSync(home, { recursive: true });
+    const homeLocal = path.join(home, ".local/bin/freehand");
+    if (row.hasLocal) {
+      fs.mkdirSync(path.dirname(homeLocal), { recursive: true });
+      fs.writeFileSync(homeLocal, "#!/usr/bin/env python3\n", { mode: 0o755 });
+    }
+    const headers = [
+      row.command ? `EXECUTOR_COMMAND: ${row.command}` : "",
+      row.model ? `MODEL: ${row.model}` : "",
+      row.effort ? `EXECUTOR_EFFORT: ${row.effort}` : "",
+      row.args ? `EXECUTOR_ARGS: ${JSON.stringify(row.args)}` : ""
+    ].filter(Boolean).join("\n");
+    const runPath = row.hasPath ? `${path.dirname(pathFreehand)}${path.delimiter}${env.PATH}` : `${path.dirname(process.execPath)}${path.delimiter}/usr/bin:/bin`;
+    const selected = spawnSync("bash", [SCRIPT, "dispatch"], {
+      cwd, env: { ...env, HOME: home, PATH: runPath, CODEX_DIRECTOR_FREEHAND_COMMAND: "",
+        CODEX_COMPANION_ACP_EFFORT: "low" }, encoding: "utf8",
+      input: `MODE: investigate\nNAME: ${row.name}\nCWD: ${cwd}\nEXECUTOR: freehand\n${headers ? `${headers}\n` : ""}\nInspect.\n`
+    });
+    if (row.missing) {
+      assert.notEqual(selected.status, 0, selected.stdout + selected.stderr);
+      assert.match(selected.stdout, /CODEX_FAILED: freehand not found/);
+      continue;
+    }
+    assert.equal(selected.status, 0, selected.stdout + selected.stderr);
+    const args = JSON.parse(fs.readFileSync(recording, "utf8"));
+    const value = flag => args[args.indexOf(flag) + 1];
+    assert.equal(value("--executor-preset"), "freehand", row.name);
+    assert.equal(value("--executor"), "acp", row.name);
+    assert.equal(value("--executor-command"), row.expectedCommand, row.name);
+    assert.deepEqual(JSON.parse(value("--executor-args")), row.expectedArgs, row.name);
+    assert.equal(args.includes("--executor-model"), false, row.name);
+    assert.equal(args.includes("--executor-effort"), false, row.name);
+  }
   for (const mode of ["continue", "fork"]) {
     const result = spawnSync("bash", [SCRIPT, "dispatch"], {
       cwd,

@@ -16,7 +16,7 @@ rm -rf "$DEST/skills/codex-director"
 # so later edits here need no reinstall.
 rm -rf "$DEST/skills/code-director"
 ln -s "$HERE/skills/code-director" "$DEST/skills/code-director"
-chmod +x "$HERE/skills/code-director/scripts/dispatch.sh"
+chmod +x "$HERE/skills/code-director/scripts/dispatch.sh" "$HERE/skills/code-director/scripts/freehand-acp.sh"
 
 # The Codex plugin (1.4.48+) gives the director dispatch tools of its own. They
 # run what the skill would otherwise run from Bash, so they are allowed in the

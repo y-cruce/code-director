@@ -30,7 +30,7 @@
 # Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue|fork), EFFORT, MODEL, BASE, WRITE, THREAD,
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
-# EXECUTOR (codex | dsh | antigravity | agy | cca | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
+# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
 # non-Codex agent; task-class modes only. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header the default is $CODEX_DIRECTOR_EXECUTOR, else codex,
 set -uo pipefail
 
@@ -444,6 +444,36 @@ PY
         CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-[]}")
         EXECUTOR_MODE="${EXECUTOR_MODE:-bypassPermissions}"
         EXECUTOR_PERMISSIONS="${EXECUTOR_PERMISSIONS:-allow-once}" ;;
+      freehand)
+        if [ -z "$EXECUTOR_COMMAND" ]; then
+          local FREEHAND_BIN="${CODEX_DIRECTOR_FREEHAND_COMMAND:-}"
+          if [ -z "$FREEHAND_BIN" ]; then
+            if [ -x "$HOME/.local/bin/freehand" ]; then FREEHAND_BIN="$HOME/.local/bin/freehand"
+            else FREEHAND_BIN=$(command -v freehand || true); fi
+          fi
+          if [ -z "$FREEHAND_BIN" ] || [ ! -x "$FREEHAND_BIN" ]; then
+            echo "CODEX_FAILED: freehand not found; install freehand or set CODEX_DIRECTOR_FREEHAND_COMMAND"; exit 1
+          fi
+          EXECUTOR_COMMAND="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freehand-acp.sh"
+        fi
+        unset CODEX_COMPANION_ACP_MODE CODEX_COMPANION_ACP_MODEL CODEX_COMPANION_ACP_EFFORT
+        EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}"
+        local FREEHAND_ARGS
+        FREEHAND_ARGS=$(python3 - "${EXECUTOR_ARGS:-}" "$MODEL" "$EXECUTOR_EFFORT" <<'PY'
+import json, sys
+raw, model, effort = sys.argv[1], sys.argv[2], sys.argv[3]
+base = json.loads(raw) if raw else ["acp"]
+if not isinstance(base, list) or not all(isinstance(x, str) for x in base):
+    raise SystemExit(1)
+prefix = []
+if model:
+    prefix += ["--model", model]
+if effort:
+    prefix += ["--effort", effort]
+print(json.dumps(prefix + base))
+PY
+        ) || { echo "CODEX_FAILED: invalid EXECUTOR_ARGS (expected a JSON array of strings)"; exit 1; }
+        CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "$FREEHAND_ARGS") ;;
       acp)
         EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_COMPANION_ACP_COMMAND:-}}"
         if [ -z "$EXECUTOR_COMMAND" ]; then
@@ -454,7 +484,7 @@ PY
         # Mode ids are the agent's own, so an unknown agent gets no default.
         EXECUTOR_MODE="${EXECUTOR_MODE:-${CODEX_DIRECTOR_EXECUTOR_MODE:-}}" ;;
       *)
-        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca' or 'acp', got '$EXECUTOR'"; exit 1 ;;
+        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' or 'acp', got '$EXECUTOR'"; exit 1 ;;
     esac
     [ -n "$EXECUTOR_MODE" ] && CMD+=(--executor-mode "$EXECUTOR_MODE")
     if [ -n "$EXECUTOR_PERMISSIONS" ]; then
@@ -463,18 +493,20 @@ PY
       fi
       CMD+=(--executor-permissions "$EXECUTOR_PERMISSIONS")
     fi
-    [ -n "$MODEL" ] && CMD+=(--executor-model "$MODEL")
-    # EFFORT is the reasoning budget of a Codex dispatch and means nothing to
-    # another agent, so it is not what sets the rung here: EXECUTOR_EFFORT is,
-    # and it asks for the most the model has. Which rungs exist depends on the
-    # model the agent ends up on, and only the agent knows them. So the intent
-    # goes out as written and the driver settles it against the options it
-    # actually reports.
-    case "$EXECUTOR" in
-      antigravity|agy|cca) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
-      *) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-xhigh}}" ;;
-    esac
-    [ -n "$EXECUTOR_EFFORT" ] && CMD+=(--executor-effort "$EXECUTOR_EFFORT")
+    if [ "$EXECUTOR" != freehand ]; then
+      [ -n "$MODEL" ] && CMD+=(--executor-model "$MODEL")
+      # EFFORT is the reasoning budget of a Codex dispatch and means nothing to
+      # another agent, so it is not what sets the rung here: EXECUTOR_EFFORT is,
+      # and it asks for the most the model has. Which rungs exist depends on the
+      # model the agent ends up on, and only the agent knows them. So the intent
+      # goes out as written and the driver settles it against the options it
+      # actually reports.
+      case "$EXECUTOR" in
+        antigravity|agy|cca) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
+        *) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-xhigh}}" ;;
+      esac
+      [ -n "$EXECUTOR_EFFORT" ] && CMD+=(--executor-effort "$EXECUTOR_EFFORT")
+    fi
     # --effort above is Codex's; rebuild without it so the agent is not handed
     # both (unset would leave holes that set -u then trips over).
     local kept=() skip=0 arg
