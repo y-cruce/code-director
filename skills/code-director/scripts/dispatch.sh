@@ -157,13 +157,21 @@ EOF
 - To notify the director while continuing work, run: node "$CODEX_ACP_COMPANION_PATH" notify-director "message". Use this only for a blocker or decision the director must act on now, or a finding another running task needs. Do not send progress or findings that belong in your final reply. Messages must be nonempty and at most 400 characters. This command does not return a director answer.
 EOF
   fi
-  local workspace_scope="the assigned CWD"
-  [ -n "$WORKSPACE_ROOTS" ] && workspace_scope="the assigned CWD and the additional workspace roots (${WORKSPACE_ROOTS})"
-  cat <<EOF
+  cat <<'EOF'
 - Other tasks started by the same director may be running in this workspace. Do not coordinate with them yourself; tell the director what they need to know (through notify_director while they may still need it, otherwise in your final message).
+EOF
+  if [ "${1:-}" = review ]; then
+    cat <<'EOF'
+- Work only in the assigned CWD. This is a read-only review. Keep repository files, the Git index, and commits intact. You may run verification tests in a temporary directory.
+EOF
+  else
+    local workspace_scope="the assigned CWD"
+    [ -n "$WORKSPACE_ROOTS" ] && workspace_scope="the assigned CWD and the additional workspace roots (${WORKSPACE_ROOTS})"
+    cat <<EOF
 - Work only in ${workspace_scope}. The director owns worktree creation and cleanup. APFS clones have independent files but may retain symlinks or absolute paths into another checkout: check those before builds, keep build outputs local, and reuse shared immutable dependency caches instead of duplicating them (Maven: use ~/.m2/repository directly, never copy or clone ~/.m2, and never point -Dmaven.repo.local elsewhere; Go: share global GOMODCACHE and GOCACHE; Node: prefer pnpm; never hard-link or symlink shared writable outputs). Do not copy a worktree's .git file or delete another task's directory. Submodules have independent Git state at the parent's pinned commits; commit submodule edits before updating the parent gitlink, and report any submodule commits that must be preserved before cleanup. Report the branch, commit and any remaining files the director must preserve when you finish.
 EOF
-  if [ "${1:-}" != review ]; then executor_skill_note; fi
+    executor_skill_note
+  fi
   cat <<EOF
 
 Other tasks currently running: ${SIBLINGS:-none known}

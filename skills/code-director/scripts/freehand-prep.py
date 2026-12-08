@@ -48,11 +48,12 @@ def sync_skills() -> None:
     codex_home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")).expanduser()
     codex_skills = codex_home / "skills"
     agents_skills = Path.home() / ".agents" / "skills"
+    user_skill_roots = (codex_skills, agents_skills)
     bundled_root = Path(__file__).resolve().parents[2]
     disabled = _disabled_skills(codex_home)
 
     desired: dict[str, Path] = {}
-    for root in (codex_skills, agents_skills):
+    for root in user_skill_roots:
         if not root.is_dir():
             continue
         for entry in sorted(root.iterdir(), key=lambda p: p.name):
@@ -66,6 +67,8 @@ def sync_skills() -> None:
             desired[entry.name] = entry
 
     for name in BUNDLED_SKILLS:
+        if name == "code-review" and any((root / name / "SKILL.md").is_file() for root in user_skill_roots):
+            continue
         entry = bundled_root / name
         if (entry / "SKILL.md").is_file():
             desired[name] = entry

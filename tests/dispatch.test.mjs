@@ -52,7 +52,8 @@ console.log(JSON.stringify({ args: process.argv.slice(2), jobId: "task-review" }
     assert.ok(prompt.includes(`Mode: ${mode}\nTarget: ${target}\n`));
     assert.match(prompt, /# Code review/);
     assert.match(prompt, /notify-director/);
-    assert.doesNotMatch(prompt, /codex-executor/);
+    assert.match(prompt, /Work only in the assigned CWD\. This is a read-only review\. Keep repository files, the Git index, and commits intact\. You may run verification tests in a temporary directory\./);
+    assert.doesNotMatch(prompt, /codex-executor|APFS|dependency caches|submodule|Report the branch/i);
     assert.equal(prompt.includes(focus), mode === "adversarial-review");
   }
   for (const [headers, error] of [
