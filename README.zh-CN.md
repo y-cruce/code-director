@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-让 Claude Code 把读代码、排查、写实现、代码 review 派给执行器 —— Codex、Antigravity（agy），或任何会说 ACP 的 agent，自己只负责跟用户对话、写任务书、判断结果。
+让 Claude Code 把读代码、排查、写实现、代码 review 派给执行器 —— Freehand、Antigravity（agy）、Codex，或任何会说 ACP 的 agent，自己只负责跟用户对话、写任务书、判断结果。
 
 适合的场景：你有 Claude Code 和至少一个执行器（Codex 的 ChatGPT 订阅、Antigravity，或别的 ACP agent），想让 Claude 少读文件、少写代码，把上下文和输出留给判断和取舍。
 
@@ -147,12 +147,12 @@ NAME: worker 回答子命令
 | `investigate` | 读代码、追调用链、排查根因 | 不会 |
 | `implement` | 按任务书写实现 | 会 |
 | `continue` | 续接原执行器的线程 | 意图写在任务书；默认 full access 已允许写入 |
-| `review` | 官方 review | 不会 |
-| `adversarial-review` | 挑刺式 review，正文写关注点 | 不会 |
+| `review` | 代码评审（默认走 Freehand 的 `code-review` 技能；显式 `EXECUTOR: codex` 走 Codex 原生 review） | 不会 |
+| `adversarial-review` | 挑刺式评审，正文写关注点（默认 Freehand；显式 `EXECUTOR: codex` 走 Codex） | 不会 |
 
 ### 执行器
 
-`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。需要 Codex 时显式传 `executor: "codex"`。review 不受该默认值影响。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：难点在找不明原因的交给 Codex，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）。其他执行器放在并行环节：辅助排查，以及凡要出方案或设计都由 Codex 和 agy 各出一份对照。评审交给没写这份改动的执行器；使用 agy 做评审（包括前端评审）时，走只读 `investigate`。
+`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。派给 Freehand 时显式传 `executor: "freehand"`，需要 Codex 时显式传 `executor: "codex"`。`review` 和 `adversarial-review` 不受 `$CODEX_DIRECTOR_EXECUTOR` 影响，默认走 Freehand（显式传 `EXECUTOR: codex` 走 Codex 原生评审）。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：难点在找不明原因以及后端代码怎么工作的问题交给 Freehand，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）；Codex 仍是可用执行器，只在用户点名或 Freehand 明显不合适时派。其他执行器放在并行环节：在 Freehand 调查旁并行派 agy 和 cca 做辅助只读调查，以及凡要出方案或设计都由 Freehand 和 agy 各出一份对照。评审交给没写这份改动的执行器：agy、cca 或其他执行器写的改动走 Freehand 的 `review`/`adversarial-review`；Freehand 自己写的改动、所有前端评审和用户点名 agy 的评审走 agy 的只读 `investigate`。
 
 旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。ACP 命令只在所选 companion 支持时写入调度说明，否则 dsh 把需要回答的问题写进最终回复。
 
@@ -177,7 +177,7 @@ agy 本轮活跃时可以 steer，包括命令运行期间。若 agy 在命令�
 
 `agy` 是 `antigravity` 的等价别名，`executor` 字段和 `EXECUTOR` 头部都接受这两种写法，也可交替续接同一会话。技能安装路径是指向本 checkout 的软链接，新开的 Claude Code 会话会读取更新后的技能。旧版插件的工具选项尚无这两个名称时，技能会通过已有的 `executor: "acp"` 调用服务，传入绝对 CLI 路径、`["acp"]` 参数和 `allow-once` 权限；Bash 的两种执行器写法也均可用。
 
-针对需要内部拆块并行的大型复杂任务，可在派给 `agy`/`antigravity` 的新建 `investigate`/`implement` 任务上显式开启 `swarm: true`（Bash 头部 `SWARM: yes`）。`dispatch.sh` 会把 `/swarm ` 置于 prompt 第 0 字符以确保 `agy acp` 展开原生 swarm 技能，并在末尾附加无头 swarm 约束（不拉 `narrator`、保留 `monitor`、向每个 worker 传入绝对 `CWD`、并行写手使用 `workspace: "inherit"` 并按互不重叠文件/目录分工——多根目录 ACP 会话含非 Git 技能目录不支持 `share`/`branch`、不设评审或校验成员、只跑可执行检查并按工作包列出提交号、并在 `CWD` 验收后再发 `[done]`；交付后由 Codex 评审这些提交）；插件侧同步切分多轮唤醒消息，并在任务面板展示可读的 swarm 工具标题与成员状态。Swarm 为显式按需启用且配额消耗较快；worker 运行期间主 ACP 流无事件推送，`status` 会自动读取本机 swarm 状态补充成员列表、最新板消息和真实活跃时间，超长任务也可在任务书中按需约定关键里程碑通过 `notify-director` 主动推送。
+针对需要内部拆块并行的大型复杂任务，可在派给 `agy`/`antigravity` 的新建 `investigate`/`implement` 任务上显式开启 `swarm: true`（Bash 头部 `SWARM: yes`）。`dispatch.sh` 会把 `/swarm ` 置于 prompt 第 0 字符以确保 `agy acp` 展开原生 swarm 技能，并在末尾附加无头 swarm 约束（不拉 `narrator`、保留 `monitor`、向每个 worker 传入绝对 `CWD`、并行写手使用 `workspace: "inherit"` 并按互不重叠文件/目录分工——多根目录 ACP 会话含非 Git 技能目录不支持 `share`/`branch`、不设评审或校验成员、只跑可执行检查并按工作包列出提交号、并在 `CWD` 验收后再发 `[done]`；交付后由 Freehand 评审这些提交）；插件侧同步切分多轮唤醒消息，并在任务面板展示可读的 swarm 工具标题与成员状态。Swarm 为显式按需启用且配额消耗较快；worker 运行期间主 ACP 流无事件推送，`status` 会自动读取本机 swarm 状态补充成员列表、最新板消息和真实活跃时间，超长任务也可在任务书中按需约定关键里程碑通过 `notify-director` 主动推送。
 
 在本 checkout 中给 Antigravity CLI 和 ACP 安装共享执行技能：
 
@@ -194,7 +194,7 @@ Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未�
 
 `MODEL` 指的是执行器自己的模型。
 
-`review` 和 `adversarial-review` 默认走 Codex。显式设置 `EXECUTOR: freehand` 时使用 `code-review` 技能。用 `BASE` 审分支已提交差异，用 `COMMIT` 审单个提交，两者都省略时审未提交改动。挑刺评审在正文写关注点，通过 `result <job-id>` 读取评审结果。
+`review` 和 `adversarial-review` 默认走 Freehand（使用 `code-review` 技能）；显式设置 `EXECUTOR: codex` 时走 Codex 原生评审。Freehand 评审用 `BASE` 审分支已提交差异，用 `COMMIT` 审单个提交，两者都省略时审未提交改动。挑刺评审在正文写关注点，通过 `result <job-id>` 读取评审结果。
 
 ACP 用 `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"` 发中途通知；agy/cca 用原生提问，dsh 用同一个 companion 的 `ask-director --question "问题" --options '["选项一","选项二"]'`。命令等待并输出回答，接受自由文本，取消或十分钟超时非零退出。DSH bash 设 `timeoutMs:600000`；若转后台，使用 `job_output` 收同一个 job。未显式指定模型时，agy 新会话默认跟随 `~/.gemini/antigravity-cli/settings.json` 中的模型与思考强度；显式指定模型时默认 high（模型提供思考强度选项时），续接不强加默认强度。
 

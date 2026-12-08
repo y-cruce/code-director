@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../skills/code-director/scripts/dispatch.sh", import.meta.url));
 
-test("Freehand reviews pin the requested target and use the ACP task receipt", (t) => {
+test("reviews default to Freehand, pin the requested target, and keep explicit Codex native reviews", (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "freehand-review-dispatch-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) => {
@@ -28,7 +28,15 @@ test("Freehand reviews pin the requested target and use the ACP task receipt", (
   fs.writeFileSync(companion, `// executor-command executor-preset notify-director case "message":
 console.log(JSON.stringify({ args: process.argv.slice(2), jobId: "task-review" }));
 `);
-  const env = { ...process.env, CODEX_COMPANION: companion, CODEX_DIRECTOR_EXECUTOR: "freehand", TMPDIR: cwd };
+  const fakeFreehand = path.join(cwd, "fake-freehand");
+  fs.writeFileSync(fakeFreehand, "#!/usr/bin/env python3\n", { mode: 0o755 });
+  const env = {
+    ...process.env,
+    CODEX_COMPANION: companion,
+    CODEX_DIRECTOR_EXECUTOR: "codex",
+    CODEX_DIRECTOR_FREEHAND_COMMAND: fakeFreehand,
+    TMPDIR: cwd,
+  };
   const focus = "Check the stock boundary.\nTrace the caller.";
   const launch = (mode, headers, brief = "Review.") => {
     const input = path.join(cwd, "dispatch.md");
@@ -36,18 +44,22 @@ console.log(JSON.stringify({ args: process.argv.slice(2), jobId: "task-review" }
     return spawnSync("bash", [SCRIPT, "launch", input], { cwd, env, encoding: "utf8" });
   };
   const freehand = "EXECUTOR: freehand\nEXECUTOR_COMMAND: /custom/freehand\n";
-  for (const [mode, header, target] of [
-    ["review", "BASE: main\n", `branch against main (merge-base ${base}, head ${head})`],
-    ["adversarial-review", "COMMIT: HEAD~\n", `commit ${base}`],
-    ["review", "", "working tree"],
+  const freehandLauncher = path.join(path.dirname(SCRIPT), "freehand-acp.sh");
+  for (const [mode, headers, target, expectedCommand] of [
+    ["review", "BASE: main\n", `branch against main (merge-base ${base}, head ${head})`, freehandLauncher],
+    ["adversarial-review", "COMMIT: HEAD~\n", `commit ${base}`, freehandLauncher],
+    ["review", freehand, "working tree", "/custom/freehand"],
+    ["adversarial-review", freehand + "BASE: main\n", `branch against main (merge-base ${base}, head ${head})`, "/custom/freehand"],
   ]) {
-    const result = launch(mode, freehand + header, focus);
+    const result = launch(mode, headers, focus);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /^JOB=task-review$/m);
     const work = result.stdout.match(/^WORK=(.+)$/m)[1];
     const { args } = JSON.parse(fs.readFileSync(path.join(work, "launch.json"), "utf8"));
     assert.equal(args[0], "task");
     assert.equal(args[args.indexOf("--executor") + 1], "acp");
+    assert.equal(args[args.indexOf("--executor-preset") + 1], "freehand");
+    assert.equal(args[args.indexOf("--executor-command") + 1], expectedCommand);
     const prompt = fs.readFileSync(path.join(work, "prompt.md"), "utf8");
     assert.ok(prompt.includes(`Mode: ${mode}\nTarget: ${target}\n`));
     assert.match(prompt, /# Code review/);
@@ -65,12 +77,21 @@ console.log(JSON.stringify({ args: process.argv.slice(2), jobId: "task-review" }
     assert.notEqual(result.status, 0);
     assert.match(result.stdout, error);
   }
-  for (const [mode, executor] of [["review", ""], ["adversarial-review", "EXECUTOR: codex\n"]]) {
-    const result = launch(mode, executor + "BASE: main\n", focus);
+  const waitFlag = new Int32Array(new SharedArrayBuffer(4));
+  for (const mode of ["review", "adversarial-review"]) {
+    const result = launch(mode, "EXECUTOR: codex\nBASE: main\n", focus);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.doesNotMatch(result.stdout, /^JOB=/m);
     const work = result.stdout.match(/^WORK=(.+)$/m)[1];
     assert.equal(fs.existsSync(path.join(work, "prompt.md")), false);
+    const exitFile = path.join(work, "exit");
+    for (let i = 0; i < 100 && !fs.existsSync(exitFile); i += 1) Atomics.wait(waitFlag, 0, 0, 20);
+    assert.ok(fs.existsSync(exitFile), `${mode}: detached companion did not finish`);
+    const { args } = JSON.parse(fs.readFileSync(path.join(work, "out.txt"), "utf8"));
+    assert.equal(args[0], mode);
+    assert.equal(args[args.indexOf("--scope") + 1], "branch");
+    assert.equal(args[args.indexOf("--base") + 1], "main");
+    assert.equal(args.includes("--executor"), false);
   }
 });
 

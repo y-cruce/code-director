@@ -31,7 +31,7 @@
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
 # EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
-# non-Codex agent. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header the default is $CODEX_DIRECTOR_EXECUTOR, else codex.
+# non-Codex agent. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header, review/adversarial-review default to freehand; other modes default to $CODEX_DIRECTOR_EXECUTOR, else codex.
 set -uo pipefail
 
 select_companion() {
@@ -200,7 +200,7 @@ EOF
   - Do not add a narrator (no Swarm UI pane exists here; save the quota). Keep a monitor to catch stalls.
   - Primary working directory is \`${CWD}\`. Workers inherit multiple workspace roots and do not see your appended system prompt, so include the absolute path \`${CWD}\` in every worker brief and tell workers to work in that directory.
   - Always use the default \`workspace: "inherit"\` when adding workers (multi-root ACP sessions include non-Git skill directories, which makes \`workspace: "share"\` and \`"branch"\` fail). Isolate parallel writers by giving each worker disjoint files or directories, and run the acceptance checks in \`${CWD}\` before finishing. Do not push to a remote unless the brief explicitly authorizes it.
-  - Do not add reviewer or verifier members and do not run author-verifier review rounds: once you deliver, the director has Codex review your commits. Run only executable checks (build, tests or asset validation, real runs, CI gates), and list the commits per work package in your final reply.
+  - Do not add reviewer or verifier members and do not run author-verifier review rounds: once you deliver, the director has Freehand review your commits. Run only executable checks (build, tests or asset validation, real runs, CI gates), and list the commits per work package in your final reply.
   - Other tasks started by the same director may be running in this workspace; do not coordinate with them yourself or delete directories outside \`${CWD}\`.
   - Before your final reply, post \`[done] <summary>\` on the board so the monitor goes dormant. Omit \`open_board\` links, and end your final reply with the delivery evidence required by codex-executor.
 EOF
@@ -285,7 +285,7 @@ do_launch() {
   # Settled before the note is written: director_note tells the agent which
   # tools it has, and a default coming from the environment would otherwise
   # reach an ACP agent describing Codex's.
-  # Reviews default to Codex regardless of the environment's default executor.
+  # Reviews default to Freehand regardless of the environment's default executor.
   local RESUME_ORIGINAL=0
   if [ "$MODE" = continue ] && grep -q 'executor-preset' "$CC"; then
     [ -n "$THREAD" ] || { echo 'THREAD_REQUIRED: continue requires the original thread id'; exit 1; }
@@ -295,7 +295,7 @@ do_launch() {
       echo 'EXECUTOR_REQUIRED: this companion cannot restore the thread executor. Reload an updated plugin or explicitly set EXECUTOR to the original executor.'
       exit 1
     fi
-    case "$MODE" in review|adversarial-review) EXECUTOR="${EXECUTOR:-codex}" ;; esac
+    case "$MODE" in review|adversarial-review) EXECUTOR="${EXECUTOR:-freehand}" ;; esac
     EXECUTOR="${EXECUTOR:-${CODEX_DIRECTOR_EXECUTOR:-codex}}"
   fi
 
@@ -423,7 +423,7 @@ PY
     # would otherwise let a review through to an agent that must not run one.
     case "$MODE" in
       investigate|implement|continue) ;;
-      *) echo "CODEX_FAILED: EXECUTOR: $EXECUTOR only runs task-class modes (investigate, implement, continue); MODE: $MODE is Codex-only"; exit 1 ;;
+      *) echo "CODEX_FAILED: EXECUTOR: $EXECUTOR only runs task-class modes (investigate, implement, continue); MODE: $MODE is only supported for freehand and codex"; exit 1 ;;
     esac
     if ! grep -q 'executor-command' "$CC"; then
       echo "CODEX_FAILED: the installed plugin has no --executor support; install a newer plugin, or point CODEX_COMPANION at a checkout that has it"; exit 1
