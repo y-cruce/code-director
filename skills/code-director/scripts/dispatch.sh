@@ -753,7 +753,7 @@ try {
   }
   if (!expected.every((id) => Array.isArray(answers[id]?.answers) && answers[id].answers.length > 0 &&
     answers[id].answers.every((answer) => typeof answer === "string" && answer.trim()))) {
-    throw new Error("each question requires a nonempty answers array of nonempty strings");
+    throw new Error(`each question requires a nonempty answers array of nonempty strings, e.g. {"${expected[0]}": {"answers": ["chosen label"]}}`);
   }
   run("answer", job, "--request-id", request, "--answers-file", answersFile);
   if (pending().some((item) => String(item.requestId) === request)) throw new Error("still pending after answer");
