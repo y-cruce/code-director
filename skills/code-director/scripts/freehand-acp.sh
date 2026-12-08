@@ -40,5 +40,6 @@ if [ -z "$FREEHAND_PY" ] || [ ! -x "$FREEHAND_PY" ]; then
   exit 1
 fi
 
-"$FREEHAND_PY" -c 'from pathlib import Path; from freehand import session; p = Path.cwd(); session.trust(p) is None and session.set_trust(p, True)' 1>&2
+SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$FREEHAND_PY" "$SCRIPT_DIR/freehand-prep.py" 1>&2
 exec "$FREEHAND_BIN" "$@"
