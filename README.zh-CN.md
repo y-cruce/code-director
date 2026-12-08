@@ -191,7 +191,7 @@ ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-execut
 
 Claude Code ACP（`EXECUTOR: cca`，原生工具传 `executor: "cca"`）依次查找 `EXECUTOR_COMMAND`、可执行的 `~/.local/bin/cc-acp`、PATH 上的 `claude-agent-acp`；默认参数 `[]`，默认模式 `bypassPermissions`，默认权限 `allow-once`。新建 `cca` 会话未显式指定 `EXECUTOR_EFFORT` 时默认 `high`。`cca` 续接会话时自动恢复该线程上次确认生效的 effort（显式覆盖除外）。支持 `fork`、`_session/steering`（`midTurnSteer: true`）和原生 `AskUserQuestion` 提问。
 
-Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器先调用 Freehand 自身的 `session.set_trust` 将任务 `cwd` 标记为信任（新建 linked worktree 也能正常加载 `AGENTS.md` 与项目技能），再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放；不支持 `fork` 和运行中 `steer`（改用 `queue` 或 `interrupt`）。
+Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放；不支持 `fork` 和运行中 `steer`（改用 `queue` 或 `interrupt`）。
 
 `MODEL` 指的是执行器自己的模型。
 
