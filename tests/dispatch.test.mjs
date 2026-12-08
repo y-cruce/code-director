@@ -63,9 +63,9 @@ console.log(JSON.stringify({ args: process.argv.slice(2), jobId: "task-review" }
     const prompt = fs.readFileSync(path.join(work, "prompt.md"), "utf8");
     assert.ok(prompt.includes(`Mode: ${mode}\nTarget: ${target}\n`));
     assert.match(prompt, /# Code review/);
-    assert.match(prompt, /notify-director/);
+    assert.match(prompt, /started by an automated director agent/);
     assert.match(prompt, /Work only in the assigned CWD\. This is a read-only review\. Keep repository files, the Git index, and commits intact\. You may run verification tests in a temporary directory\./);
-    assert.doesNotMatch(prompt, /codex-executor|APFS|dependency caches|submodule|Report the branch/i);
+    assert.doesNotMatch(prompt, /codex-executor|notify-director|notify_director|ask-director|request_user_input|APFS|dependency caches|submodule|Report the branch/i);
     assert.equal(prompt.includes(focus), mode === "adversarial-review");
   }
   for (const [headers, error] of [
@@ -159,8 +159,9 @@ else {
       if (mode === "continue") assert.equal(value("--thread"), "session-test");
       const prompt = fs.readFileSync(value("--prompt-file"), "utf8");
       if (mode === "investigate") {
-        assert.match(prompt, /notify-director/);
-        assert.equal(/ask-director/.test(prompt), executor === "dsh");
+        assert.match(prompt, /started by an automated director agent/);
+        assert.match(prompt, /codex-executor\/SKILL\.md/);
+        assert.doesNotMatch(prompt, /notify-director|notify_director|ask-director|request_user_input|APFS|dependency caches|submodule/i);
       }
     }
   }
@@ -320,7 +321,7 @@ else {
   assert.match(forkRejected.stdout, /CODEX_FAILED: unknown MODE 'fork'/);
 });
 
-test("older companions omit unavailable ACP commands and require an explicit continue executor", (t) => {
+test("older companions keep slim preambles and require an explicit continue executor", (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-dispatch-test-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const companion = path.join(cwd, "companion.mjs"), recording = path.join(cwd, "args.json");
@@ -341,8 +342,8 @@ else { fs.writeFileSync(process.env.RECORDING, JSON.stringify(process.argv.slice
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const args = JSON.parse(fs.readFileSync(recording, "utf8"));
     const prompt = fs.readFileSync(args[args.indexOf("--prompt-file") + 1], "utf8");
+    assert.match(prompt, /codex-executor\/SKILL\.md/);
     assert.doesNotMatch(prompt, /ask-director|notify-director/);
-    if (executor === "dsh") assert.match(prompt, /no question tool.*final reply/);
   }
   const refused = dispatch("MODE: continue\nTHREAD: original-thread\n");
   assert.notEqual(refused.status, 0);
@@ -392,6 +393,7 @@ if (process.argv[2] === "status") {
     assert.match(prompt, /notify-director/);
     assert.match(prompt, /explicit milestones requested in the brief/);
     assert.match(prompt, /Other tasks currently running: task-1 other work/);
+    assert.doesNotMatch(prompt, /where you are, what you found|at most 400 characters|coordinate with them yourself/);
   }
 
   for (const [label, extra, pattern] of [
@@ -452,7 +454,9 @@ console.log(JSON.stringify({ jobId: "task-old" }));
     assert.deepEqual(passedRoots, roots, mode);
     if (mode === "investigate") {
       const prompt = fs.readFileSync(args[args.indexOf("--prompt-file") + 1], "utf8");
+      assert.match(prompt, /\$codex-executor/);
       assert.match(prompt, /additional workspace roots/);
+      assert.doesNotMatch(prompt, /request_user_input|notify_director|APFS|dependency caches|submodule/i);
     }
   }
 

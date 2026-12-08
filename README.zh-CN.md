@@ -154,7 +154,7 @@ NAME: worker 回答子命令
 
 `EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。派给 Freehand 时显式传 `executor: "freehand"`，需要 Codex 时显式传 `executor: "codex"`。`review` 和 `adversarial-review` 不受 `$CODEX_DIRECTOR_EXECUTOR` 影响，默认走 Freehand（显式传 `EXECUTOR: codex` 走 Codex 原生评审）。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：难点在找不明原因以及后端代码怎么工作的问题交给 Freehand，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）；Codex 仍是可用执行器，只在用户点名或 Freehand 明显不合适时派。其他执行器放在并行环节：在 Freehand 调查旁并行派 agy 和 cca 做辅助只读调查，以及凡要出方案或设计都由 Freehand 和 agy 各出一份对照。评审交给没写这份改动的执行器：agy、cca 或其他执行器写的改动走 Freehand 的 `review`/`adversarial-review`；Freehand 自己写的改动、所有前端评审和用户点名 agy 的评审走 agy 的只读 `investigate`。
 
-旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。ACP 命令只在所选 companion 支持时写入调度说明，否则 dsh 把需要回答的问题写进最终回复。
+旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。各执行器的提问与通知命令统一写在 `codex-executor` 技能里；companion 不支持 `ask-director` 时，dsh 把需要回答的问题写进最终回复。
 
 | EXECUTOR | 执行者 | 额外头部 |
 |---|---|---|
@@ -240,7 +240,7 @@ Codex 在跑的时候，执行 `/codex:status` 能看到本仓库正在跑和最
 
 插件负责 channel 不可用时的通知回退，包括旧版任务和 ACP worker 异常退出恢复所用的 Monitor。SDK/headless 场景没有插件 hooks 时，可消费 `dispatch.sh events --cwd <仓库>`，或用 `dispatch.sh follow <job-id> --cwd <仓库>` 阻塞等待单个任务。事件流在连续一小时没有活跃任务后以 `IDLE_EXIT` 退出，下次派发前需重新启动。`events` 和 `follow` 收到未知参数时会列出支持项并以非零状态退出。
 
-Codex 知道自己是被谁启动的。`investigate` 和 `implement` 两种模式下，worker 脚本会在任务书前面加一段固定说明：你是由调度代理启动的，不是人类；`request_user_input` 的提问由调度代理回答；同一工作区可能还有其他 Codex 任务在跑（名单来自主会话派单时的 `SIBLINGS:` 头），不要自行协调，有事告诉调度代理。插件支持 `notify_director` 工具时，Codex 还可以在不停下来的情况下给调度代理发一句话（仅限需要调度代理处理、或需要它转给其他运行中任务的事，普通进度不发），以 `director_notified` 事件送达，任务继续跑；写这句话时若有结构化反问挂起，该消息会带上 `pending_request=<id>`，提示主会话先去回答而不是发消息。Codex 任务之间不直接对话，全部由主会话中转。
+执行器知道自己是被谁启动的。`investigate` 和 `implement` 两种模式下，worker 脚本只在任务书前面加一段极简说明：你是由调度代理启动的、去读 `codex-executor` 技能（Codex 点名 `$codex-executor`，其他执行器给绝对路径），以及随任务变化的值（`SIBLINGS:`、主 agent 启动目录、记忆索引路径和 `WORKSPACE_ROOTS`）。通用规则统一收在 `codex-executor` 技能里——包括 worktree、依赖缓存与子模块规则、不与并行任务自行协调，以及各执行器的提问和中途通知方式（Codex 用 `request_user_input` 与 `notify_director`，ACP 用原生提问或 `ask-director` 以及 `notify-director`）。中途通知以 `director_notified` 事件送达，任务继续跑；发送时若有结构化反问挂起，事件会带上 `pending_request=<id>`，提示主会话先去回答而不是发消息。任务之间不直接对话，全部由主会话中转。
 
 选哪条 Codex 命令、review 的兜底、给 Codex 的说明都在 `skills/code-director/scripts/dispatch.sh` 里（`dispatch` 等于 `launch` 加 `collect`），脚本本身可以用 `bash -n` 和桩 companion 测试。
 

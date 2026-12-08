@@ -75,17 +75,13 @@ parse_input() {
 }
 
 executor_skill_note() {
-  cat <<'EOF'
-
-## Executor skill
-EOF
   python3 - "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/codex-executor/SKILL.md" "${EXECUTOR:-codex}" <<'PY'
 import json, os, pathlib, sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if sys.argv[2] == "codex":
-    print("Use the $codex-executor skill: it holds the working rules, the shared context tool, and what your reply must end with.")
+    print("Use the $codex-executor skill and follow it (working rules, asking/notifying the director, shared context, delivery).")
 else:
-    print("Read `" + sys.argv[1] + "` and follow it: it holds the working rules, the shared context tool, and what your reply must end with.")
+    print("Read `" + sys.argv[1] + "` and follow it (working rules, asking/notifying the director, shared context, delivery).")
 start = None
 memory = None
 try:
@@ -121,59 +117,26 @@ if start:
 PY
 }
 
-# The note prepended to investigate/implement briefs so Codex knows who started it.
+# Minimal note prepended to investigate/implement briefs (and Freehand reviews).
+# Shared rules live once in skills/codex-executor/SKILL.md; this keeps only who
+# started the task, the skill pointer, mode-specific rules, and per-task values.
 director_note() {
-  cat <<'EOF'
-## Who you are working with
-You were started by an automated director agent (Claude Code), not by a human. The director wrote the brief below and reads your final message; no human is watching this thread.
-EOF
-  # request_user_input and notify_director are Codex tools; another executor has
-  # neither, and naming them would send it looking for tools it does not have.
-  if [ -z "$EXECUTOR" ] || [ "$EXECUTOR" = codex ]; then
-    cat <<'EOF'
-- When you need a decision, missing information, or authorization, call request_user_input. The director answers it from the question alone, without your trace: write the question as a short paragraph with where you are, what you found (file:line), why it blocks you, and what you will do meanwhile, and give each option its consequence, recommended first. The tool's "single sentence" hint does not apply here.
-EOF
-  elif [ "$EXECUTOR" = dsh ]; then
-    if grep -q 'ask-director' "$CC"; then
-      cat <<'EOF'
-- For a director question, run node "$CODEX_ACP_COMPANION_PATH" ask-director --question "question" --options '["First option","Second option"]' to wait for the director. Set bash timeoutMs:600000 (default 120000 ms, usual cap 600000 ms). If promoted to a background job, collect that same job with job_output. The answer is printed to stdout; cancellation or the 10-minute deadline exits nonzero. A shell without job promotion may kill it first: report that and check the pending question, never infer an answer or retry it.
-EOF
-    else
-      cat <<'EOF'
-- This dsh profile has no question tool. When a decision or missing fact blocks the task, put the question, evidence and options in your final reply and stop. The director answers by continuing this thread.
-EOF
-    fi
-  else
-    cat <<'EOF'
-- When you need a decision, missing information, or authorization, ask for it however this agent asks the user. The director answers it from the question alone, without your trace: say where you are, what you found (file:line), why it blocks you, the options with their consequences (recommended first), and what you will do meanwhile.
-EOF
-  fi
-  if { [ -z "$EXECUTOR" ] || [ "$EXECUTOR" = codex ]; } && grep -rq 'notify_director' "$(dirname "$CC")"; then
-    cat <<'EOF'
-- notify_director(message) sends a one-line note to the director without stopping your work. Use it only when the director must act while you keep working (a blocker it has to clear, a decision or scope change it must approve, a finding that makes the brief wrong), or when another running task needs something you learned and the director has to relay it. Never send progress, finished steps, or findings that only feed your final answer; the director runs many tasks and every note costs its context. The director does not reply through this tool.
-EOF
-  elif [ "$EXECUTOR" != codex ] && grep -q 'notify-director' "$CC"; then
-    cat <<'EOF'
-- To notify the director while continuing work, run: node "$CODEX_ACP_COMPANION_PATH" notify-director "message". Use this only for a blocker or decision the director must act on now, or a finding another running task needs. Do not send progress or findings that belong in your final reply. Messages must be nonempty and at most 400 characters. This command does not return a director answer.
-EOF
-  fi
-  cat <<'EOF'
-- Other tasks started by the same director may be running in this workspace. Do not coordinate with them yourself; tell the director what they need to know (through notify_director while they may still need it, otherwise in your final message).
-EOF
   if [ "${1:-}" = review ]; then
-    cat <<'EOF'
-- Work only in the assigned CWD. This is a read-only review. Keep repository files, the Git index, and commits intact. You may run verification tests in a temporary directory.
-EOF
-  else
-    local workspace_scope="the assigned CWD"
-    [ -n "$WORKSPACE_ROOTS" ] && workspace_scope="the assigned CWD and the additional workspace roots (${WORKSPACE_ROOTS})"
     cat <<EOF
-- Work only in ${workspace_scope}. The director owns worktree creation and cleanup. APFS clones have independent files but may retain symlinks or absolute paths into another checkout: check those before builds, keep build outputs local, and reuse shared immutable dependency caches instead of duplicating them (Maven: use ~/.m2/repository directly, never copy or clone ~/.m2, and never point -Dmaven.repo.local elsewhere; Go: share global GOMODCACHE and GOCACHE; Node: prefer pnpm; never hard-link or symlink shared writable outputs). Do not copy a worktree's .git file or delete another task's directory. Submodules have independent Git state at the parent's pinned commits; commit submodule edits before updating the parent gitlink, and report any submodule commits that must be preserved before cleanup. Report the branch, commit and any remaining files the director must preserve when you finish.
+You were started by an automated director agent (Claude Code), not a human; it reads your final message.
+Work only in the assigned CWD. This is a read-only review. Keep repository files, the Git index, and commits intact. You may run verification tests in a temporary directory.
+Other tasks currently running: ${SIBLINGS:-none known}
+
+---- Brief ----
 EOF
-    executor_skill_note
+    return
+  fi
+  echo 'You were started by an automated director agent (Claude Code), not a human.'
+  executor_skill_note
+  if [ -n "$WORKSPACE_ROOTS" ]; then
+    printf 'Work only in the assigned CWD and the additional workspace roots (%s).\n' "$WORKSPACE_ROOTS"
   fi
   cat <<EOF
-
 Other tasks currently running: ${SIBLINGS:-none known}
 
 ---- Brief ----
@@ -183,16 +146,18 @@ EOF
 # Trailing note for agy /swarm runs: /swarm must stay at byte 0 of the prompt so
 # agy expands the native swarm skill instead of falling back to ad-hoc tool calls.
 swarm_director_note() {
-  cat <<EOF
+  cat <<'EOF'
 
 ---- Director note ----
-## Who you are working with
-You were started by an automated director agent (Claude Code), not by a human. This task explicitly uses /swarm mode: act as the swarm coordinator, split the work across workers, and serve as the single interface back to the director (follow codex-executor's rules for evidence, shared context, and delivery).
-- When you need a decision, missing information, or authorization, consolidate it at the coordinator and ask through this agent's native question tool (do not let workers ask the user directly). Include where you are, what you found (file:line), why it blocks you, the options with their consequences (recommended first), and what you will do meanwhile.
+You were started by an automated director agent (Claude Code), not a human. This task explicitly uses /swarm mode: act as the swarm coordinator, split the work across workers, and serve as the single interface back to the director.
+EOF
+  executor_skill_note
+  cat <<'EOF'
+- Consolidate director questions at the coordinator and ask through this agent's native question tool (do not let workers ask the user directly).
 EOF
   if grep -q 'notify-director' "$CC"; then
     cat <<'EOF'
-- To notify the director while continuing work, run: node "$CODEX_ACP_COMPANION_PATH" notify-director "message". Use this for: (1) a blocker or decision the director must act on now, or a finding another running task needs; (2) explicit milestones requested in the brief, or a major swarm event the director should know (such as a worker switching models on quota exhaustion, or a fix loop on failing checks not converging after 2 rounds). Do not send routine step-by-step progress or per-post board chatter. Messages must be nonempty and at most 400 characters.
+- In addition to codex-executor's triggers, use `notify-director` for explicit milestones requested in the brief or major swarm events (such as a worker switching models on quota exhaustion, or a fix loop on failing checks not converging after 2 rounds); never send per-post board chatter.
 EOF
   fi
   cat <<EOF
@@ -201,12 +166,7 @@ EOF
   - Primary working directory is \`${CWD}\`. Workers inherit multiple workspace roots and do not see your appended system prompt, so include the absolute path \`${CWD}\` in every worker brief and tell workers to work in that directory.
   - Always use the default \`workspace: "inherit"\` when adding workers (multi-root ACP sessions include non-Git skill directories, which makes \`workspace: "share"\` and \`"branch"\` fail). Isolate parallel writers by giving each worker disjoint files or directories, and run the acceptance checks in \`${CWD}\` before finishing. Do not push to a remote unless the brief explicitly authorizes it.
   - Do not add reviewer or verifier members and do not run author-verifier review rounds: once you deliver, the director has Freehand review your commits. Run only executable checks (build, tests or asset validation, real runs, CI gates), and list the commits per work package in your final reply.
-  - Other tasks started by the same director may be running in this workspace; do not coordinate with them yourself or delete directories outside \`${CWD}\`.
-  - Before your final reply, post \`[done] <summary>\` on the board so the monitor goes dormant. Omit \`open_board\` links, and end your final reply with the delivery evidence required by codex-executor.
-EOF
-  executor_skill_note
-  cat <<EOF
-
+  - Before your final reply, post \`[done] <summary>\` on the board so the monitor goes dormant, and omit \`open_board\` links.
 Other tasks currently running: ${SIBLINGS:-none known}
 EOF
 }
@@ -282,9 +242,8 @@ do_launch() {
   printf '%s\n' "$NAME" > "$WORK/name"
   if [ "$MODE" = continue ]; then printf '%s\n' "$THREAD" > "$WORK/thread"; fi
 
-  # Settled before the note is written: director_note tells the agent which
-  # tools it has, and a default coming from the environment would otherwise
-  # reach an ACP agent describing Codex's.
+  # Settled before the note is written: director_note selects $codex-executor vs
+  # the skill file path from EXECUTOR.
   # Reviews default to Freehand regardless of the environment's default executor.
   local RESUME_ORIGINAL=0
   if [ "$MODE" = continue ] && grep -q 'executor-preset' "$CC"; then
