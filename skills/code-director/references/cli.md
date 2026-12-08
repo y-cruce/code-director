@@ -26,7 +26,7 @@ CWD: /abs/path/to/repo
 
 The brief goes through a file so it never passes through a shell command line. Run `answer` alone, never through a pipe or `grep`: a pipe hides the `ANSWER_FAILED` line and replaces the exit code. `message` prints `MESSAGED job=<id>` (plus `queued=<id>` with `--queue`, naming the job the queued turn runs as) or `MESSAGE_FAILED job=<id> <reason>`. `compact` runs on idle Codex threads only and prints `COMPACTED [job=<id>] thread=<thread>` or `COMPACT_FAILED ...` (`COMPACT_UNSUPPORTED:` with exit 2 on older plugins).
 
-`message` with no flag steers the running turn for Codex, agy, cca, and DSH with the steering extensions when `midTurnSteer: true`. Do not add `--queue` merely because an executor uses ACP. Add `--queue` when the instruction is meant for the next turn, or `--interrupt` when the current turn must stop now. If steering is unsupported or the turn ended, check status before choosing the next action; a finished job needs `continue`.
+`message` with no flag steers the running turn for Codex, agy, and DSH with the steering extensions when `midTurnSteer: true`. Do not add `--queue` merely because an executor uses ACP. Add `--queue` when the instruction is meant for the next turn, or `--interrupt` when the current turn must stop now. If steering is unsupported or the turn ended, check status before choosing the next action; a finished job needs `continue`.
 
 ## Event stream without plugin hooks
 

@@ -18,7 +18,7 @@ Write the strongest target that is strictly better than what is established now 
 
 ## 2. Fan out on the rung
 
-Put several jobs on the same rung, each assigned a different hypothesis or method: bisect, log statistics, a concurrent reproduction loop, reading backwards from the failing assertion. The main line `continue`s the stalled Codex thread, which already read the code; the helpers are fresh cca jobs (fresh Codex jobs when cca is not installed), so their conclusions stay independent (agy for frontend). List the others in `siblings`, and write "只读，不改文件" unless the rung needs a scratch worktree. Every brief carries the dead-end entry IDs and a way out: if the rung cannot be reached, report what was confirmed, what is missing and what would confirm it.
+Put several jobs on the same rung, each assigned a different hypothesis or method: bisect, log statistics, a concurrent reproduction loop, reading backwards from the failing assertion. The main line `continue`s the stalled Codex thread, which already read the code; the helpers are fresh Freehand jobs, so their conclusions stay independent (agy for frontend). List the others in `siblings`, and write "只读，不改文件" unless the rung needs a scratch worktree. Every brief carries the dead-end entry IDs and a way out: if the rung cannot be reached, report what was confirmed, what is missing and what would confirm it.
 
 ## 3. Keep the dead-end list
 

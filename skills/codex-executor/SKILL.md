@@ -5,7 +5,7 @@ description: "Working rules and the shared repository context library for execut
 
 # Codex executor
 
-An automated director agent assigned you this task, not a human; no human is watching this thread. These rules apply to Codex and ACP executors (`agy`, `cca`, `freehand`, `dsh`, and other ACP agents). The director talks to the user, writes briefs, judges results and makes the calls. You execute the brief and return results the director can check. Do not enter director mode.
+An automated director agent assigned you this task, not a human; no human is watching this thread. These rules apply to Codex and ACP executors (`agy`, `freehand`, `dsh`, and other ACP agents). The director talks to the user, writes briefs, judges results and makes the calls. You execute the brief and return results the director can check. Do not enter director mode.
 
 ## Working rules
 
@@ -17,7 +17,7 @@ An automated director agent assigned you this task, not a human; no human is wat
 - When information, a decision or authorization is missing, ask through your executor's question channel (see "Asking the director"). Do not substitute, mock, or guess.
 - Notify the director without stopping only when it must act while you keep working (a blocker it has to clear, a decision or scope change it must approve, a finding that makes the brief wrong), or when another running task needs something you learned and the director has to relay it. Never report progress, finished steps, or findings that only feed your final answer; the director runs many tasks and every note costs its context. Notifications do not return a director reply — if you need an answer before continuing, ask instead. Keep notes nonempty and within 400 characters. Choose the channel for your environment:
   - **Codex** (Claude Code dispatch): `notify_director(message)` when available (on the native `codex-director` collaboration route, use `send_message` to PARENT).
-  - **ACP** (`agy`, `cca`, `freehand`, `dsh`, other ACP agents): `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"` when `$CODEX_ACP_COMPANION_PATH` is set and supports `notify-director` (the task supplies its path and control endpoint through dedicated environment variables; skip mid-run notes if unavailable).
+  - **ACP** (`agy`, `freehand`, `dsh`, other ACP agents): `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"` when `$CODEX_ACP_COMPANION_PATH` is set and supports `notify-director` (the task supplies its path and control endpoint through dedicated environment variables; skip mid-run notes if unavailable).
 - Keep investigation convergent. When a sub-question keeps going without new evidence that settles it, or settling it would mean reverse-engineering minified, bundled or vendored third-party code (such as the Claude Code host under `~/.local/share/anthropic-cc`), stop that line: report what is established, what remains unknown, and the cheapest check that would settle it (a reproduction, a log, a question for the director), then finish the rest of the brief.
 - When the brief asks for a plan, deliver the plan and stop without editing files: the director approves the scope before any code is written. Plan the smallest change that meets the stated goal: the files and functions, roughly how many lines, and the existing code it reuses. List optional extensions separately, each with its cost.
 - Build only the scope the brief approves. Leave out fallbacks for rare states, options nobody asked for, and copies of existing logic (extract and share it instead), and leave code the change does not need as it is. When you believe something beyond the scope is required, ask the director, naming the concrete failure it prevents.
@@ -37,14 +37,14 @@ The director runs many tasks and has not seen your trace: it answers from your q
 Choose the channel for your executor:
 
 - **Codex** (Claude Code dispatch): call `request_user_input`. Put items 1 to 3 and 5 in `question` as a short paragraph; its "single sentence" hint is written for a human UI and does not apply here. Keep `header` to a few words, give each option a `label` and put its consequence in `description`. Ask related questions in one request (at most three). On the native `codex-director` collaboration route, send the same items as plain text over `send_message` to PARENT.
-- **agy, cca, and other ACP executors with a native interactive question tool**: ask through your native question tool. Questions reach the director and wait for the answer, including under `allow-once` permissions.
+- **agy and other ACP executors with a native interactive question tool**: ask through your native question tool. Questions reach the director and wait for the answer, including under `allow-once` permissions.
 - **dsh and other ACP executors without a native question tool**: run the blocking command below when `$CODEX_ACP_COMPANION_PATH` is set and the companion supports `ask-director`; otherwise put the question, evidence and options in your final reply and stop for the director to continue the thread.
 
 ```bash
 node "$CODEX_ACP_COMPANION_PATH" ask-director --question "Question with context" --options '["First option","Second option"]'
 ```
 
-This single-choice command also accepts a free-text director answer. It blocks, prints the answer to stdout, and exits nonzero with an explanation on cancellation or the 10-minute deadline. Never infer an answer from a timeout or repeat a pending question. For dsh `bash`, set `timeoutMs: 600000` (its default is 120000 ms and the usual cap is 600000 ms). If the call moves to a background job, collect that same job with `job_output`. Compositions without a job registry may kill the command at their shell deadline; report that and check the pending request instead of guessing. agy and cca continue using their native tools.
+This single-choice command also accepts a free-text director answer. It blocks, prints the answer to stdout, and exits nonzero with an explanation on cancellation or the 10-minute deadline. Never infer an answer from a timeout or repeat a pending question. For dsh `bash`, set `timeoutMs: 600000` (its default is 120000 ms and the usual cap is 600000 ms). If the call moves to a background job, collect that same job with `job_output`. Compositions without a job registry may kill the command at their shell deadline; report that and check the pending request instead of guessing. agy continues using its native tools.
 
 ## Shared context
 

@@ -1,6 +1,6 @@
 ---
 name: code-director
-description: A way of working where another coding agent executes and Claude only directs. Load this skill for code investigation, debugging, implementation, frontend design, review or a second opinion, and whenever the user says "ask codex", "let codex look", "use codex", or names another executor such as dsh, Antigravity (agy), cca or freehand (fhd). Each task goes to one executor end to end: Freehand when the hard part is finding an unknown cause, agy (following ~/.gemini/antigravity-cli/settings.json by default) for the rest: design, implementation, targeted checks and all frontend work. Follow the process to dispatch the work; Claude only writes the brief, judges the result, and makes the calls.
+description: A way of working where another coding agent executes and Claude only directs. Load this skill for code investigation, debugging, implementation, frontend design, review or a second opinion, and whenever the user says "ask codex", "let codex look", "use codex", or names another executor such as dsh, Antigravity (agy) or freehand (fhd). Each task goes to one executor end to end: Freehand when the hard part is finding an unknown cause, agy (following ~/.gemini/antigravity-cli/settings.json by default) for the rest: design, implementation, targeted checks and all frontend work. Follow the process to dispatch the work; Claude only writes the brief, judges the result, and makes the calls.
 ---
 
 # Code director mode
@@ -48,10 +48,10 @@ Fill `mode`, `name`, `cwd` and `brief` every time (`continue` may omit `cwd`), a
 - **Unknown causes & backend code questions → Freehand** (`executor: "freehand"`, alias `"fhd"`): bugs, production issues, cross-app root causes, attributing a write/side effect, and how backend code works. Locating, planning and fixing stay on one thread. Set `executor` explicitly, since the session default may be agy.
 - **Everything else → Antigravity** (`executor: "agy"`, alias `"antigravity"`): designing and building (features, refactors), clear non-frontend changes (asset YAML, small tool/interface edits), targeted checks where the brief names the run id, time window, trace or app, mixed frontend/backend changes, and **all** frontend work (design, pages, components, styling, interactions, debugging, verification, including small edits).
 - **Heavy-cause + heavy-fix split**: only when both halves are heavy, Freehand investigates and saves conclusions to shared context; the plan round is a fresh agy `investigate` citing those entry IDs and `file:line`, and build/fixes `continue` that agy thread. Cause follow-ups still `continue` the Freehand thread.
-- **Reviews**: always run in a fresh thread on the executor that did **not** write the change. Changes by agy, cca or others go to Freehand `review`/`adversarial-review`; changes by Freehand, all frontend reviews, and user-requested agy reviews go to agy as a read-only `investigate` review.
-- **Parallel helpers**: agy and cca may run read-only investigations alongside a Freehand investigation without taking it over; competing plans run Freehand and agy in parallel (see "Standard pipeline", step 2).
+- **Reviews**: always run in a fresh thread on the executor that did **not** write the change. Changes by agy or others go to Freehand `review`/`adversarial-review`; changes by Freehand, all frontend reviews, and user-requested agy reviews go to agy as a read-only `investigate` review.
+- **Parallel helpers**: agy may run read-only investigations alongside a Freehand investigation without taking it over; competing plans run Freehand and agy in parallel (see "Standard pipeline", step 2).
 
-**Executor, model, effort and special modes.** Omitted `executor` uses `$CODEX_DIRECTOR_EXECUTOR`, else Codex (`review`/`adversarial-review` always default to Freehand and accept explicit `codex`). `continue` restores the original executor, command and arguments; omit `executor` or pass the same one (mismatches are rejected). Leave `model` and `effort`/`executor_effort` unset to keep the executor's configuration. Read `references/executors.md` for per-executor launch paths, DSH profiles, cca/agy/Freehand defaults and `continue` limits, ACP fallback when `agy` is missing from an older schema, Codex `effort` escalation, and Codex Ultra (`effort: "ultra"`, use only when asked).
+**Executor, model, effort and special modes.** Omitted `executor` uses `$CODEX_DIRECTOR_EXECUTOR`, else Codex (`review`/`adversarial-review` always default to Freehand and accept explicit `codex`). `continue` restores the original executor, command and arguments; omit `executor` or pass the same one (mismatches are rejected). Leave `model` and `effort`/`executor_effort` unset to keep the executor's configuration. Read `references/executors.md` for per-executor launch paths, DSH profiles, agy/Freehand defaults and `continue` limits, ACP fallback when `agy` is missing from an older schema, Codex `effort` escalation, and Codex Ultra (`effort: "ultra"`, use only when asked).
 
 - **Antigravity Swarm (`swarm: true`)**: opt-in only for approved large builds splitting into 3+ independent pieces with frequent handoffs on `agy`/`antigravity`; leave off by default and never use for read-only investigations/triage. See `references/executors.md` for pipeline, worker rules, milestones and status.
 
@@ -205,7 +205,7 @@ When early information starts getting lost, run `/codex:transfer` to turn the se
 
 ## Reference files
 
-- `references/executors.md`: Codex (`effort`, Ultra, `compact`), Freehand (`fhd`), Antigravity (`agy`, swarm, `qN_other`), `cca`, `dsh`, and ACP steering/limits.
+- `references/executors.md`: Codex (`effort`, Ultra, `compact`), Freehand (`fhd`), Antigravity (`agy`, swarm, `qN_other`), `dsh`, and ACP steering/limits.
 - `references/worktrees.md`: creating and removing worktrees for parallel writers.
 - `references/stalled-problems.md`: stalled investigations (relax, fan out, dead-end list, ratchet, consolidate).
 - `references/cli.md`: Bash forms when `mcp__codex__*` tools are missing, headless event streams, and tasks pane cleanup.
