@@ -7,6 +7,8 @@ from pathlib import Path
 
 from freehand import session
 
+BUNDLED_SKILLS = ("codex-executor", "code-review")
+
 
 def _disabled_skills(codex_home: Path) -> set[Path]:
     disabled: set[Path] = set()
@@ -26,10 +28,10 @@ def _disabled_skills(codex_home: Path) -> set[Path]:
     return disabled
 
 
-def _is_managed(raw_target: Path, managed_roots: set[Path], executor_skill: Path) -> bool:
-    if raw_target == executor_skill or raw_target.parent in managed_roots:
+def _is_managed(raw_target: Path, managed_roots: set[Path]) -> bool:
+    if raw_target.parent in managed_roots:
         return True
-    return raw_target.name == "codex-executor" and raw_target.parent.name == "skills"
+    return raw_target.name in BUNDLED_SKILLS and raw_target.parent.name == "skills"
 
 
 def _replace_symlink(dst: Path, target: Path) -> None:
@@ -46,7 +48,7 @@ def sync_skills() -> None:
     codex_home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")).expanduser()
     codex_skills = codex_home / "skills"
     agents_skills = Path.home() / ".agents" / "skills"
-    executor_skill = Path(__file__).resolve().parents[2] / "codex-executor"
+    bundled_root = Path(__file__).resolve().parents[2]
     disabled = _disabled_skills(codex_home)
 
     desired: dict[str, Path] = {}
@@ -63,8 +65,10 @@ def sync_skills() -> None:
                 continue
             desired[entry.name] = entry
 
-    if (executor_skill / "SKILL.md").is_file():
-        desired["codex-executor"] = executor_skill
+    for name in BUNDLED_SKILLS:
+        entry = bundled_root / name
+        if (entry / "SKILL.md").is_file():
+            desired[name] = entry
 
     skills_dir = session.auth.home() / "skills"
     skills_dir.mkdir(parents=True, exist_ok=True)
@@ -76,7 +80,7 @@ def sync_skills() -> None:
             current = Path(os.readlink(dst))
             if current == target:
                 continue
-            if _is_managed(current, managed_roots, executor_skill):
+            if _is_managed(current, managed_roots):
                 _replace_symlink(dst, target)
         elif not dst.exists():
             try:
@@ -87,7 +91,7 @@ def sync_skills() -> None:
     for entry in skills_dir.iterdir():
         if entry.name.startswith(".") or entry.name in desired or not entry.is_symlink():
             continue
-        if _is_managed(Path(os.readlink(entry)), managed_roots, executor_skill):
+        if _is_managed(Path(os.readlink(entry)), managed_roots):
             entry.unlink(missing_ok=True)
 
 

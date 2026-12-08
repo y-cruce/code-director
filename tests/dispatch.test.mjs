@@ -8,6 +8,71 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("../skills/code-director/scripts/dispatch.sh", import.meta.url));
 
+test("Freehand reviews pin the requested target and use the ACP task receipt", (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "freehand-review-dispatch-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git("init", "-q", "-b", "main");
+  for (const message of ["base", "change"]) {
+    if (message === "change") git("switch", "-qc", "change");
+    git("-c", "user.name=Review Test", "-c", "user.email=review@example.invalid",
+      "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", message);
+  }
+  const base = git("rev-parse", "main");
+  const head = git("rev-parse", "HEAD");
+  const companion = path.join(cwd, "companion.mjs");
+  fs.writeFileSync(companion, `// executor-command executor-preset notify-director case "message":
+console.log(JSON.stringify({ args: process.argv.slice(2), jobId: "task-review" }));
+`);
+  const env = { ...process.env, CODEX_COMPANION: companion, CODEX_DIRECTOR_EXECUTOR: "freehand", TMPDIR: cwd };
+  const focus = "Check the stock boundary.\nTrace the caller.";
+  const launch = (mode, headers, brief = "Review.") => {
+    const input = path.join(cwd, "dispatch.md");
+    fs.writeFileSync(input, `NAME: inventory review\nMODE: ${mode}\nCWD: ${cwd}\n${headers}\n${brief}\n`);
+    return spawnSync("bash", [SCRIPT, "launch", input], { cwd, env, encoding: "utf8" });
+  };
+  const freehand = "EXECUTOR: freehand\nEXECUTOR_COMMAND: /custom/freehand\n";
+  for (const [mode, header, target] of [
+    ["review", "BASE: main\n", `branch against main (merge-base ${base}, head ${head})`],
+    ["adversarial-review", "COMMIT: HEAD~\n", `commit ${base}`],
+    ["review", "", "working tree"],
+  ]) {
+    const result = launch(mode, freehand + header, focus);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /^JOB=task-review$/m);
+    const work = result.stdout.match(/^WORK=(.+)$/m)[1];
+    const { args } = JSON.parse(fs.readFileSync(path.join(work, "launch.json"), "utf8"));
+    assert.equal(args[0], "task");
+    assert.equal(args[args.indexOf("--executor") + 1], "acp");
+    const prompt = fs.readFileSync(path.join(work, "prompt.md"), "utf8");
+    assert.ok(prompt.includes(`Mode: ${mode}\nTarget: ${target}\n`));
+    assert.match(prompt, /# Code review/);
+    assert.match(prompt, /notify-director/);
+    assert.doesNotMatch(prompt, /codex-executor/);
+    assert.equal(prompt.includes(focus), mode === "adversarial-review");
+  }
+  for (const [headers, error] of [
+    [freehand + "BASE: main\nCOMMIT: HEAD\n", /choose either BASE or COMMIT/],
+    [freehand + "COMMIT: missing\n", /cannot resolve COMMIT/],
+    ["EXECUTOR: codex\nCOMMIT: HEAD\n", /COMMIT is only supported for Freehand/],
+  ]) {
+    const result = launch("review", headers);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stdout, error);
+  }
+  for (const [mode, executor] of [["review", ""], ["adversarial-review", "EXECUTOR: codex\n"]]) {
+    const result = launch(mode, executor + "BASE: main\n", focus);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout, /^JOB=/m);
+    const work = result.stdout.match(/^WORK=(.+)$/m)[1];
+    assert.equal(fs.existsSync(path.join(work, "prompt.md")), false);
+  }
+});
+
 test("ACP presets start and continue without inheriting generic ACP modes or models", (t) => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-dispatch-test-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));

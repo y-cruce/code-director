@@ -191,17 +191,19 @@ ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-execut
 
 Claude Code ACP（`EXECUTOR: cca`，原生工具传 `executor: "cca"`）依次查找 `EXECUTOR_COMMAND`、可执行的 `~/.local/bin/cc-acp`、PATH 上的 `claude-agent-acp`；默认参数 `[]`，默认模式 `bypassPermissions`，默认权限 `allow-once`。新建 `cca` 会话未显式指定 `EXECUTOR_EFFORT` 时默认 `high`。`cca` 续接会话时自动恢复该线程上次确认生效的 effort（显式覆盖除外）。支持 `fork`、`_session/steering`（`midTurnSteer: true`）和原生 `AskUserQuestion` 提问。
 
-Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并把 `codex-executor` 链到本仓库的 `skills/codex-executor`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放；不支持 `fork` 和运行中 `steer`（改用 `queue` 或 `interrupt`）。
+Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并链接本仓库的 `skills/codex-executor` 和 `skills/code-review`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放；不支持 `fork` 和运行中 `steer`（改用 `queue` 或 `interrupt`）。
 
 `MODEL` 指的是执行器自己的模型。
 
-`review` 和 `adversarial-review` 仍是 Codex 独有。ACP 用 `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"` 发中途通知；agy/cca 用原生提问，dsh 用同一个 companion 的 `ask-director --question "问题" --options '["选项一","选项二"]'`。命令等待并输出回答，接受自由文本，取消或十分钟超时非零退出。DSH bash 设 `timeoutMs:600000`；若转后台，使用 `job_output` 收同一个 job。未显式指定模型时，agy 新会话默认跟随 `~/.gemini/antigravity-cli/settings.json` 中的模型与思考强度；显式指定模型时默认 high（模型提供思考强度选项时），续接不强加默认强度。
+`review` 和 `adversarial-review` 默认走 Codex。显式设置 `EXECUTOR: freehand` 时使用 `code-review` 技能。用 `BASE` 审分支已提交差异，用 `COMMIT` 审单个提交，两者都省略时审未提交改动。挑刺评审在正文写关注点，通过 `result <job-id>` 读取评审结果。
+
+ACP 用 `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"` 发中途通知；agy/cca 用原生提问，dsh 用同一个 companion 的 `ask-director --question "问题" --options '["选项一","选项二"]'`。命令等待并输出回答，接受自由文本，取消或十分钟超时非零退出。DSH bash 设 `timeoutMs:600000`；若转后台，使用 `job_output` 收同一个 job。未显式指定模型时，agy 新会话默认跟随 `~/.gemini/antigravity-cli/settings.json` 中的模型与思考强度；显式指定模型时默认 high（模型提供思考强度选项时），续接不强加默认强度。
 
 默认 full access 下只读意图写在任务书，ACP 权限由 agent 自身模式控制。活跃 ACP queue 返回独立 job id，活跃 Codex queue 仍在原 job，闲时 queue 两者都新开 job。待答时拒绝 steer，允许 queue；ACP interrupt 保留文件但不报告 partialChanges。DSH steer 依赖扩展，周期提问提醒只在 Monitor 模式。agy 的 new/resume 把 HOME 和链接技能目录合并进文件工具范围，并通过追加系统提示指定任务 cwd。CLI 不再生成旧 workflow 技能，插件已删除对应 Git 排除规则。
 
 必填头部：`NAME` 用几个词说明任务内容，超过 80 个字符会截断。名称显示在 dispatch/collect 输出的 `JOB:` 后；插件支持 `task --label` 时，也会显示在 status 和事件的任务 ID 旁，旧插件会输出提示并照常启动。review 命令同样传名称。
 
-可选头部：`EFFORT`（`medium` / `high` / `xhigh` / `max` / `ultra`；不写时，新任务用你 Codex 配置里的 `model_reasoning_effort`，`continue` 和 `fork` 沿用该线程上次的级别）、`MODEL`（缺省用你 Codex 配置里的模型）、`BASE`（review 类的基准分支）、`THREAD`（`continue` 要续接的线程，或 `fork` 要分叉的源线程）、`SIBLINGS`（一行写明其他正在跑的 Codex 任务，会给 Codex 看）、`CWD`（在哪个仓库里跑；`continue` 和 `fork` 必须填原线程的 `cwd`）、`WORKSPACE_ROOTS`（跨仓库 Codex task 模式的额外工作区根目录 JSON 数组，按重复的 `--workspace-root` 透传）。
+可选头部：`EFFORT`（`medium` / `high` / `xhigh` / `max` / `ultra`；不写时，新任务用你 Codex 配置里的 `model_reasoning_effort`，`continue` 和 `fork` 沿用该线程上次的级别）、`MODEL`（缺省用你 Codex 配置里的模型）、`BASE`（review 类的基准分支）、`COMMIT`（Freehand 评审，与 `BASE` 互斥）、`THREAD`（`continue` 要续接的线程，或 `fork` 要分叉的源线程）、`SIBLINGS`（一行写明其他正在跑的 Codex 任务，会给 Codex 看）、`CWD`（在哪个仓库里跑；`continue` 和 `fork` 必须填原线程的 `cwd`）、`WORKSPACE_ROOTS`（跨仓库 Codex task 模式的额外工作区根目录 JSON 数组，按重复的 `--workspace-root` 透传）。
 
 ### 线程连续性
 
@@ -235,7 +237,7 @@ Codex 在跑的时候，执行 `/codex:status` 能看到本仓库正在跑和最
 
 从 Bash 回答时，用 `dispatch.sh answer <job-id> <request-id> <answers-file> --cwd <repo>`。脚本发送前核对待回答请求、准确的问题 ID 和非空回答，发送后再次检查状态；成功输出 `ANSWERED job=<id> request=<id>`，失败输出 `ANSWER_FAILED` 和原因并以退出码 1 结束。`--cwd` 可放在 `answer` 后任意位置，缺省为当前目录；回答文件的相对路径按该目录解析。
 
-**没有任何东西在等任务。** 主会话派发任务书后继续工作，调用在几秒内返回任务 ID 和线程。用 `claude --dangerously-load-development-channels plugin:codex@y-cruce-codex` 启动 Claude Code，启用插件的 director channel（1.4.58+，启动时需确认）。启动探针确认后，完成、提问、通知和失败通过 `<channel source="plugin:codex:director" event="..." job="...">` 消息进入当前 turn，或唤醒空闲会话。子代理派出的任务，事件送给派它的子代理。任务面板显示实时轨迹；`/codex:tasks` 打开或关闭面板，`/codex:tasks <编号或名称>` 在任务之间切换。review 类任务分离启动，任务 ID 随完成或失败事件送达。用 `result <job-id>` 读取完整结果；事件给出 `report=<path>` 时也可直接读取评审文件。
+**没有任何东西在等任务。** 主会话派发任务书后继续工作，调用在几秒内返回任务 ID 和线程。用 `claude --dangerously-load-development-channels plugin:codex@y-cruce-codex` 启动 Claude Code，启用插件的 director channel（1.4.58+，启动时需确认）。启动探针确认后，完成、提问、通知和失败通过 `<channel source="plugin:codex:director" event="..." job="...">` 消息进入当前 turn，或唤醒空闲会话。子代理派出的任务，事件送给派它的子代理。任务面板显示实时轨迹；`/codex:tasks` 打开或关闭面板，`/codex:tasks <编号或名称>` 在任务之间切换。Codex 原生评审分离启动，任务 ID 随完成或失败事件送达。Freehand 评审在派单时返回任务 ID。用 `result <job-id>` 读取完整结果；事件给出 `report=<path>` 时也可直接读取评审文件。
 
 插件负责 channel 不可用时的通知回退，包括旧版任务和 ACP worker 异常退出恢复所用的 Monitor。SDK/headless 场景没有插件 hooks 时，可消费 `dispatch.sh events --cwd <仓库>`，或用 `dispatch.sh follow <job-id> --cwd <仓库>` 阻塞等待单个任务。事件流在连续一小时没有活跃任务后以 `IDLE_EXIT` 退出，下次派发前需重新启动。`events` 和 `follow` 收到未知参数时会列出支持项并以非零状态退出。
 
@@ -266,9 +268,9 @@ bash ~/.claude/skills/code-director/scripts/dispatch.sh worktree remove /abs/sou
 
 Executor 只在分配目录工作，构建前检查符号链接和绝对路径，保持编译输出留在各自目录，同时复用共享不可变依赖缓存（Maven 一律直接使用 `~/.m2/repository`，禁止复制或克隆 `~/.m2`，也不许用 `-Dmaven.repo.local` 指向其他目录；Go 共用全局 `GOMODCACHE`/`GOCACHE`；Node 优先 `pnpm`），禁止硬链接或软链接共享的可写输出目录。先提交子模块修改，再更新主仓 gitlink，并报告需要保留的提交。主 agent 在集成完成并停止任务后，用 `dispatch.sh worktree remove <source-repo> <worktree>` 回收目录；`remove` 检查主仓和全部子模块，存在未提交、未跟踪或忽略文件、主仓 `HEAD` 里有未被任何分支/标签/远端引用可达的提交（新版插件会列出这些提交的 SHA），以及不在创建时引用和远端跟踪引用中的子模块新增提交时会拒绝删除。检查通过后才使用 Git 对已初始化子模块要求的 force 参数，保留主仓分支。面板隐藏不会回收目录；线程还需要 `continue` 时必须保留它的 worktree。只读源码调查可以在共享仓库按固定 SHA 读取，写文件的测试也需要隔离。
 
-**后台启动、用事件代替等待。** task 类任务使用插件原生后台任务，`dispatch` 最多检查启动状态 10 秒，任务进入 running 且已有线程 ID，或任务已结束时提前返回。检查期间失败的任务，以及 companion 拒绝启动的派发，都返回 `STATUS: failed` 和一行 `ERROR:`；后续完成、结构化反问和通知经插件的 director channel 回到主会话。review 类任务分离启动，任务 ID 随完成或失败事件送达。
+**后台启动、用事件代替等待。** task 类任务使用插件原生后台任务，`dispatch` 最多检查启动状态 10 秒，任务进入 running 且已有线程 ID，或任务已结束时提前返回。检查期间失败的任务，以及 companion 拒绝启动的派发，都返回 `STATUS: failed` 和一行 `ERROR:`；后续完成、结构化反问和通知经插件的 director channel 回到主会话。Codex 原生评审分离启动，任务 ID 随完成或失败事件送达。Freehand 评审在派单时返回任务 ID。
 
-**判断逻辑写进 shell，不靠模型自觉。** review 类任务的分支模式 / 工作区模式 / 兜底三选一，写成了固定脚本，Claude 把任务书原样交给 `dispatch.sh dispatch`，别的什么都不填。
+**判断逻辑写进 shell，不靠模型自觉。** 评审目标和执行器由脚本根据派单头部选择，Claude 把任务书原样交给 `dispatch.sh dispatch`，别的什么都不填。
 
 **简单任务不委托。** Claude 三次工具调用以内、不需要理解陌生代码就能做完的事（查一个值、一次 grep、已知位置改几行、跑一条命令），直接自己做；派一次 Codex 要写任务书、还要等至少一分钟。
 

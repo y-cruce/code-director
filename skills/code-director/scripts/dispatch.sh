@@ -27,11 +27,11 @@
 #   dispatch.sh collect <WORK>         print the STATUS / JOB / NAME / THREAD lines
 #
 # Input file format: `KEY: value` header lines, a blank line, then the brief body.
-# Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue|fork), EFFORT, MODEL, BASE, WRITE, THREAD,
+# Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue|fork), EFFORT, MODEL, BASE, COMMIT (Freehand reviews), WRITE, THREAD,
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
 # EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
-# non-Codex agent; task-class modes only. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header the default is $CODEX_DIRECTOR_EXECUTOR, else codex,
+# non-Codex agent. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header the default is $CODEX_DIRECTOR_EXECUTOR, else codex.
 set -uo pipefail
 
 select_companion() {
@@ -56,13 +56,13 @@ select_companion() {
 # Reads $1 (the input file). Sets the header variables and writes the body to $WORK/brief.md.
 parse_input() {
   local line key val in_header=1
-  NAME=""; MODE=""; EFFORT=""; MODEL=""; BASE=""; WRITE=""; THREAD=""; SIBLINGS=""; CWD=""; WORKSPACE_ROOTS=""; SANDBOX=""; EXECUTOR=""; EXECUTOR_MODE=""; EXECUTOR_PERMISSIONS=""; EXECUTOR_EFFORT=""; EXECUTOR_COMMAND=""; EXECUTOR_ARGS=""; SWARM=""
+  NAME=""; MODE=""; EFFORT=""; MODEL=""; BASE=""; COMMIT=""; WRITE=""; THREAD=""; SIBLINGS=""; CWD=""; WORKSPACE_ROOTS=""; SANDBOX=""; EXECUTOR=""; EXECUTOR_MODE=""; EXECUTOR_PERMISSIONS=""; EXECUTOR_EFFORT=""; EXECUTOR_COMMAND=""; EXECUTOR_ARGS=""; SWARM=""
   : > "$WORK/brief.md"
   while IFS= read -r line || [ -n "$line" ]; do
     if [ "$in_header" = 1 ]; then
       if [ -z "$line" ]; then in_header=0; continue; fi
       case "$line" in
-        NAME:*|MODE:*|EFFORT:*|MODEL:*|BASE:*|WRITE:*|THREAD:*|SIBLINGS:*|CWD:*|WORKSPACE_ROOTS:*|SANDBOX:*|EXECUTOR:*|EXECUTOR_MODE:*|EXECUTOR_PERMISSIONS:*|EXECUTOR_EFFORT:*|EXECUTOR_COMMAND:*|EXECUTOR_ARGS:*|SWARM:*)
+        NAME:*|MODE:*|EFFORT:*|MODEL:*|BASE:*|COMMIT:*|WRITE:*|THREAD:*|SIBLINGS:*|CWD:*|WORKSPACE_ROOTS:*|SANDBOX:*|EXECUTOR:*|EXECUTOR_MODE:*|EXECUTOR_PERMISSIONS:*|EXECUTOR_EFFORT:*|EXECUTOR_COMMAND:*|EXECUTOR_ARGS:*|SWARM:*)
           key=${line%%:*}; val=${line#*:}; val=${val#"${val%%[![:space:]]*}"}
           printf -v "$key" '%s' "$val" ;;
         *) in_header=0; printf '%s\n' "$line" >> "$WORK/brief.md" ;;
@@ -163,7 +163,7 @@ EOF
 - Other tasks started by the same director may be running in this workspace. Do not coordinate with them yourself; tell the director what they need to know (through notify_director while they may still need it, otherwise in your final message).
 - Work only in ${workspace_scope}. The director owns worktree creation and cleanup. APFS clones have independent files but may retain symlinks or absolute paths into another checkout: check those before builds, keep build outputs local, and reuse shared immutable dependency caches instead of duplicating them (Maven: use ~/.m2/repository directly, never copy or clone ~/.m2, and never point -Dmaven.repo.local elsewhere; Go: share global GOMODCACHE and GOCACHE; Node: prefer pnpm; never hard-link or symlink shared writable outputs). Do not copy a worktree's .git file or delete another task's directory. Submodules have independent Git state at the parent's pinned commits; commit submodule edits before updating the parent gitlink, and report any submodule commits that must be preserved before cleanup. Report the branch, commit and any remaining files the director must preserve when you finish.
 EOF
-  executor_skill_note
+  if [ "${1:-}" != review ]; then executor_skill_note; fi
   cat <<EOF
 
 Other tasks currently running: ${SIBLINGS:-none known}
@@ -219,6 +219,39 @@ PY
   fi
 }
 
+write_freehand_review_prompt() {
+  local review_mode="$1" target="working tree" base_sha head_sha merge_base commit_sha review_skill
+  if [ -n "$BASE" ] && [ -n "$COMMIT" ]; then
+    echo "CODEX_FAILED: choose either BASE or COMMIT for a Freehand review"; return 1
+  fi
+  if ! git -C "$CWD" rev-parse --show-toplevel >/dev/null 2>&1; then
+    echo "CODEX_FAILED: Freehand review requires a Git working tree"; return 1
+  fi
+  if [ -n "$BASE" ]; then
+    if ! base_sha=$(git -C "$CWD" rev-parse --verify --end-of-options "${BASE}^{commit}" 2>/dev/null) ||
+       ! head_sha=$(git -C "$CWD" rev-parse --verify HEAD 2>/dev/null) ||
+       ! merge_base=$(git -C "$CWD" merge-base "$base_sha" "$head_sha"); then
+      echo "CODEX_FAILED: cannot resolve a merge base between HEAD and BASE: $BASE"; return 1
+    fi
+    target="branch against $BASE (merge-base $merge_base, head $head_sha)"
+  elif [ -n "$COMMIT" ]; then
+    if ! commit_sha=$(git -C "$CWD" rev-parse --verify --end-of-options "${COMMIT}^{commit}" 2>/dev/null); then
+      echo "CODEX_FAILED: cannot resolve COMMIT: $COMMIT"; return 1
+    fi
+    target="commit $commit_sha"
+  fi
+  review_skill="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/code-review/SKILL.md"
+  {
+    director_note review
+    printf 'Mode: %s\nTarget: %s\n\n' "$review_mode" "$target"
+    cat "$review_skill" || return 1
+    if [ "$review_mode" = adversarial-review ]; then
+      printf '\n## Director focus\n\n'
+      cat "$WORK/brief.md" || return 1
+    fi
+  } > "$WORK/prompt.md"
+}
+
 do_launch() {
   local input="$1"
   # Every launch gets its own work directory: several dispatch files may sit in one
@@ -245,8 +278,7 @@ do_launch() {
   # Settled before the note is written: director_note tells the agent which
   # tools it has, and a default coming from the environment would otherwise
   # reach an ACP agent describing Codex's.
-  # Reviews run only on Codex, so a default executor from the environment does
-  # not move them; an explicit EXECUTOR header still meets the gate below.
+  # Reviews default to Codex regardless of the environment's default executor.
   local RESUME_ORIGINAL=0
   if [ "$MODE" = fork ]; then
     [ -n "$THREAD" ] || { echo 'THREAD_REQUIRED: fork requires the source thread id'; exit 1; }
@@ -302,10 +334,22 @@ PY
     fi
   fi
 
-  local CMD=() FOCUS CAND
+  local CMD=() FOCUS CAND freehand_review_mode=""
+  case "$MODE:$EXECUTOR" in
+    review:freehand|adversarial-review:freehand)
+      freehand_review_mode="$MODE"
+      MODE=investigate ;;
+  esac
+  if [ -n "$COMMIT" ] && [ -z "$freehand_review_mode" ]; then
+    echo "CODEX_FAILED: COMMIT is only supported for Freehand review modes"; exit 1
+  fi
   case "$MODE" in
     investigate)
-      write_task_prompt
+      if [ -n "$freehand_review_mode" ]; then
+        write_freehand_review_prompt "$freehand_review_mode" || exit 1
+      else
+        write_task_prompt
+      fi
       CMD=(node "$CC" task --cwd "$CWD" --prompt-file "$WORK/prompt.md" ${EFFORT:+--effort "$EFFORT"}) ;;
     implement)
       write_task_prompt
