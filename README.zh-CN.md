@@ -122,7 +122,7 @@ review 一下这个分支的改动
 
 Claude 会加载 code-director，写任务书，派出去，处理插件推送的任务事件，抽查，汇报。你也可以直接点名：「用 codex 查一下 X」。
 
-插件提供 `mcp__codex__tasks`，Claude 可以一次调用查找要继续或分叉的线程，或查看本会话正在运行的任务。它默认跨仓库列出本会话派出的线程，从新到旧显示名称、线程 ID（尚未获得时为 `pending`）、执行器、状态、最新 job 和仓库路径，从旧线程分叉出来的线程会在末尾带上 `forked from=<thread>`；排队的后续轮次合并到同一线程。可选 `query` 按名称筛选且忽略大小写，`cwd` 限定仓库，`limit` 设置条数（默认 20，范围 1–100），`all: true` 包含其他会话最近 3 天创建的任务并标出会话 ID，`days` 可用正整数扩大范围，末尾提示未显示的较早匹配数量。本会话的线程不设时间窗口。首次列表会一次性迁移旧任务，后续读取会话索引；闲置 7 天的索引会被清理，任务记录和状态目录保留。
+插件提供 `mcp__codex__tasks`，Claude 可以一次调用查找要继续的线程，或查看本会话正在运行的任务。它默认跨仓库列出本会话派出的线程，从新到旧显示名称、线程 ID（尚未获得时为 `pending`）、执行器、状态、最新 job 和仓库路径；排队的后续轮次合并到同一线程。可选 `query` 按名称筛选且忽略大小写，`cwd` 限定仓库，`limit` 设置条数（默认 20，范围 1–100），`all: true` 包含其他会话最近 3 天创建的任务并标出会话 ID，`days` 可用正整数扩大范围，末尾提示未显示的较早匹配数量。本会话的线程不设时间窗口。首次列表会一次性迁移旧任务，后续读取会话索引；闲置 7 天的索引会被清理，任务记录和状态目录保留。
 
 ### 任务书格式
 
@@ -147,13 +147,12 @@ NAME: worker 回答子命令
 | `investigate` | 读代码、追调用链、排查根因 | 不会 |
 | `implement` | 按任务书写实现 | 会 |
 | `continue` | 续接原执行器的线程 | 意图写在任务书；默认 full access 已允许写入 |
-| `fork` | 从闲置的源线程分叉出新独立线程（`THREAD:` 填源线程；回执返回新 `THREAD:` 和 `FORKED_FROM:`） | 意图写在任务书；默认 full access 已允许写入 |
 | `review` | 官方 review | 不会 |
 | `adversarial-review` | 挑刺式 review，正文写关注点 | 不会 |
 
 ### 执行器
 
-`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。需要 Codex 时显式传 `executor: "codex"`。review 不受该默认值影响。`continue` 和 `fork` 都会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。`fork` 支持 `codex`、`cca` 和使用 `acp-fork` 的 `dsh`；`agy`（`agy acp` 1.5.6）、`freehand`（`freehand acp`）与 PATH 上的 `dsh`（`acp`）未声明 `session/fork`，调用时会返回 `UNSUPPORTED_CAPABILITY`。技能让一个任务由一个执行器从头做到尾：难点在找不明原因的交给 Codex，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）。其他执行器放在并行环节：辅助排查，以及凡要出方案或设计都由 Codex 和 agy 各出一份对照。评审交给没写这份改动的执行器；使用 agy 做评审（包括前端评审）时，走只读 `investigate`。
+`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。需要 Codex 时显式传 `executor: "codex"`。review 不受该默认值影响。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：难点在找不明原因的交给 Codex，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）。其他执行器放在并行环节：辅助排查，以及凡要出方案或设计都由 Codex 和 agy 各出一份对照。评审交给没写这份改动的执行器；使用 agy 做评审（包括前端评审）时，走只读 `investigate`。
 
 旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。ACP 命令只在所选 companion 支持时写入调度说明，否则 dsh 把需要回答的问题写进最终回复。
 
@@ -168,7 +167,7 @@ NAME: worker 回答子命令
 
 DSH 依次查找显式 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_DSH_COMMAND`、PATH 上的 `dsh`。默认参数优先取 `CODEX_DIRECTOR_DSH_ARGS`（JSON 数组）；未设置时，`$DSH_HOME` 里装了 `acp-fork` profile 就默认 `["--profile","acp-fork"]`，否则 `["--profile","acp"]`（原生 `acp` profile 没有会话模式，会拒绝 `EXECUTOR_MODE`）。`EXECUTOR_ARGS` 优先于所有默认参数。`acp-fork` 是装在全局 dsh（`0.2.2-rc.5`）里的社区插件 `@8kugames/dsh-zed-acp` `0.3.11`，与 web 共用 `~/.dsh`；原先 `~/.local/share/dsh-fork/` 下的独立运行时已于 2026-11-23 退役。
 
-派单写 `EXECUTOR: dsh`；继续对话写 `MODE: continue`、`THREAD: <返回的 session id>`（分叉出独立新线程写 `MODE: fork`、`THREAD: <源 session id>`），自动恢复该线程记录的命令和 profile，已有 DSH 线程继续沿用旧启动配置。一轮结束后进程可退出，下次通过 `session/resume` 恢复上下文，插件保留事件历史。可选的社区适配器内置 steering、`default`/`plan` 模式、load 和 `session/fork`（由 `MODE: fork` / `task --fork-thread <id>` 调用，分叉出新会话后重新应用 ACP 的 `mode`、`model` 和 `effort`）。steering 仍由原 prompt 响应结束回合；`message --queue` 用于下一轮，`--interrupt` 取消当前轮后执行新指令。默认只选择 `allow_once` 权限；`EXECUTOR_PERMISSIONS: ask` 把选项交给 Director。省略 `MODEL` 时保留 DSH 配置的模型。设 `CODEX_DIRECTOR_EXECUTOR=dsh` 可将它设为默认执行器。[安装与回退说明](skills/code-director/references/executors.md) 中两套 home 的会话分别管理；回退新派单时，指定原 `dsh` 程序和 `EXECUTOR_ARGS: ["--profile","acp"]`。
+派单写 `EXECUTOR: dsh`；继续对话写 `MODE: continue`、`THREAD: <返回的 session id>`，自动恢复该线程记录的命令和 profile，已有 DSH 线程继续沿用旧启动配置。一轮结束后进程可退出，下次通过 `session/resume` 恢复上下文，插件保留事件历史。可选的社区适配器内置 steering、`default`/`plan` 模式和 `session/load`。steering 仍由原 prompt 响应结束回合；`message --queue` 用于下一轮，`--interrupt` 取消当前轮后执行新指令。默认只选择 `allow_once` 权限；`EXECUTOR_PERMISSIONS: ask` 把选项交给 Director。省略 `MODEL` 时保留 DSH 配置的模型。设 `CODEX_DIRECTOR_EXECUTOR=dsh` 可将它设为默认执行器。[安装与回退说明](skills/code-director/references/executors.md) 中两套 home 的会话分别管理；回退新派单时，指定原 `dsh` 程序和 `EXECUTOR_ARGS: ["--profile","acp"]`。
 
 Antigravity 使用 CLI 自带的 `agy acp`（已验证 1.5.6），复用 CLI 登录和 MCP 配置。优先使用 `~/.local/bin/agy`，避开终端包装脚本，其次查 PATH。派单写 `EXECUTOR: antigravity`，原生工具传 `executor: "antigravity"`。`EXECUTOR_ARGS` 默认 `["acp"]`，`EXECUTOR_MODE` 可指定 `default`、`accept-edits`、`auto`、`plan`。权限默认 `allow-once`，子进程继承 companion 的网络环境。
 
@@ -189,9 +188,9 @@ ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-execut
 
 目录软链接包含 `scripts/context.sh`，技能随本 checkout 更新，新建 Antigravity 会话即可发现它。
 
-Claude Code ACP（`EXECUTOR: cca`，原生工具传 `executor: "cca"`）依次查找 `EXECUTOR_COMMAND`、可执行的 `~/.local/bin/cc-acp`、PATH 上的 `claude-agent-acp`；默认参数 `[]`，默认模式 `bypassPermissions`，默认权限 `allow-once`。新建 `cca` 会话未显式指定 `EXECUTOR_EFFORT` 时默认 `high`。`cca` 续接会话时自动恢复该线程上次确认生效的 effort（显式覆盖除外）。支持 `fork`、`_session/steering`（`midTurnSteer: true`）和原生 `AskUserQuestion` 提问。
+Claude Code ACP（`EXECUTOR: cca`，原生工具传 `executor: "cca"`）依次查找 `EXECUTOR_COMMAND`、可执行的 `~/.local/bin/cc-acp`、PATH 上的 `claude-agent-acp`；默认参数 `[]`，默认模式 `bypassPermissions`，默认权限 `allow-once`。新建 `cca` 会话未显式指定 `EXECUTOR_EFFORT` 时默认 `high`。`cca` 续接会话时自动恢复该线程上次确认生效的 effort（显式覆盖除外）。支持 `_session/steering`（`midTurnSteer: true`）和原生 `AskUserQuestion` 提问。
 
-Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并链接本仓库的 `skills/codex-executor` 和 `skills/code-review`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放；不支持 `fork` 和运行中 `steer`（改用 `queue` 或 `interrupt`）。
+Freehand（`EXECUTOR: freehand`，原生工具传 `executor: "freehand"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并链接本仓库的 `skills/codex-executor` 和 `skills/code-review`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放，运行中 `steer` 会自动打断当前轮并在同一会话重新规划后继续。
 
 `MODEL` 指的是执行器自己的模型。
 
@@ -203,15 +202,15 @@ ACP 用 `node "$CODEX_ACP_COMPANION_PATH" notify-director "message"` 发中途�
 
 必填头部：`NAME` 用几个词说明任务内容，超过 80 个字符会截断。名称显示在 dispatch/collect 输出的 `JOB:` 后；插件支持 `task --label` 时，也会显示在 status 和事件的任务 ID 旁，旧插件会输出提示并照常启动。review 命令同样传名称。
 
-可选头部：`EFFORT`（`medium` / `high` / `xhigh` / `max` / `ultra`；不写时，新任务用你 Codex 配置里的 `model_reasoning_effort`，`continue` 和 `fork` 沿用该线程上次的级别）、`MODEL`（缺省用你 Codex 配置里的模型）、`BASE`（review 类的基准分支）、`COMMIT`（Freehand 评审，与 `BASE` 互斥）、`THREAD`（`continue` 要续接的线程，或 `fork` 要分叉的源线程）、`SIBLINGS`（一行写明其他正在跑的 Codex 任务，会给 Codex 看）、`CWD`（在哪个仓库里跑；`continue` 和 `fork` 必须填原线程的 `cwd`）、`WORKSPACE_ROOTS`（跨仓库 Codex task 模式的额外工作区根目录 JSON 数组，按重复的 `--workspace-root` 透传）。
+可选头部：`EFFORT`（`medium` / `high` / `xhigh` / `max` / `ultra`；不写时，新任务用你 Codex 配置里的 `model_reasoning_effort`，`continue` 沿用该线程上次的级别）、`MODEL`（缺省用你 Codex 配置里的模型）、`BASE`（review 类的基准分支）、`COMMIT`（Freehand 评审，与 `BASE` 互斥）、`THREAD`（`continue` 要续接的线程）、`SIBLINGS`（一行写明其他正在跑的 Codex 任务，会给 Codex 看）、`CWD`（在哪个仓库里跑；`continue` 必须填原线程的 `cwd`）、`WORKSPACE_ROOTS`（跨仓库 Codex task 模式的额外工作区根目录 JSON 数组，按重复的 `--workspace-root` 透传）。
 
 ### 线程连续性
 
-Codex 的上下文窗口很大，一个线程会记住它读过的所有代码。同一个问题的后续追问放在同一个线程里，又快又准，所以技能按**一个问题一个 Codex 线程**来管，只在并行分支需要共享前置上下文时分叉：
+Codex 的上下文窗口很大，一个线程会记住它读过的所有代码。同一个问题的后续追问放在同一个线程里，又快又准，所以技能按**一个问题一个 Codex 线程**来管：
 
-- 每次 task 类结果都带回一行 `THREAD: <id>`（`MODE: fork` 返回新线程的 `THREAD: <id>`，并多带一行 `FORKED_FROM: <源线程 id>`）。
+- 每次 task 类结果都带回一行 `THREAD: <id>`。
 - 同一个问题按顺序推进的后续派发（继续调查、追问、按调查结果实现、修 review 问题）都用 `MODE: continue`，头部带上这个 `THREAD:`。
-- 两个以上并行任务都要依赖同一次前置排查或上下文（比如一次调查后分到多个 worktree 并行写实现，或在不改动原线程的前提下试另一套做法），用 `MODE: fork` 搭配源线程的 `THREAD:`。源线程必须已跑完闲置，`CWD:` 仍填源线程目录，要在 worktree 里改文件就把 worktree 绝对路径写进任务书；分叉线程后续再追问时，对它返回的新 `THREAD:` 执行 `MODE: continue`。预计要从某次调查分叉时，把这次调查派给支持 fork 的执行器（`codex`、`cca` 或使用 `acp-fork` 的 `dsh`）；agy 线程只能 continue。
+- 两个以上并行任务都要依赖同一次前置排查或上下文（比如一次调查后分到多个 worktree 并行写实现，或同时试多套方案）时，需要的话可对原线程执行 `MODE: continue` 推进一条线，其余分支新开任务并在任务书中引用共享上下文条目 ID。
 - 按下一步需要的上下文选线程。调查、验证或方案得出结论后，按结论实现或做端到端验证都续那个线程，从只读转为写代码、改动别的文件也一样。任务书要让新任务去读某个线程写的报告时，直接交给那个线程；该线程还在跑，就用 `message --queue` 把下一步排给它。评审和独立二审始终新建线程。
 - 实现分两轮，在同一个线程上做：先用 `investigate` 只出最小方案、不改文件；Claude 删减并批准后，再用 `continue` 加 `WRITE: yes` 按批准的范围实现。简单任务跳过方案轮，直接派给 agy 一次 `implement` 做完。简单任务要同时满足四条：需求已由用户或已批准的设计稿定下；只在一个仓库里按现有结构增加内容，不新建模块；不改公共接口、数据结构、线上默认路径，不写生产数据、不碰资金；结果能直接验证。
 - 长期闲置的 Codex 线程上下文过重时，可在下次 `continue` 前运行 `bash ~/.claude/skills/code-director/scripts/dispatch.sh compact (<job-id> | --thread <thread-id>) [--cwd <repo>]` 手动压缩上下文（仅限闲置的 Codex 线程；输出 `COMPACTED [job=<id>] thread=<thread>`、`COMPACT_FAILED ...`，旧版插件输出 `COMPACT_UNSUPPORTED:` 并以退出码 2 返回）。

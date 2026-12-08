@@ -79,15 +79,14 @@ test("ACP presets start and continue without inheriting generic ACP modes or mod
   const companion = path.join(cwd, "companion.mjs");
   const recording = path.join(cwd, "args.json");
   fs.writeFileSync(companion, `import fs from "node:fs";
-// Capability markers: executor-command executor-preset notify-director ask-director "executor-permissions" "label" "thread" "fork-thread" danger-full-access case "message":
+// Capability markers: executor-command executor-preset notify-director ask-director "executor-permissions" "label" "thread" danger-full-access case "message":
 if (process.argv[2] === "status") {
   const recorded = JSON.parse(fs.readFileSync(process.env.RECORDING, "utf8"));
   if (recorded.includes("--thread")) process.exit(1);
-  if (recorded.includes("--fork-thread") && process.env.FORK_STATUS_UNAVAILABLE === "1") process.exit(1);
-  console.log(JSON.stringify({ job: { id: "task-test", status: "running", threadId: recorded.includes("--fork-thread") ? "forked-session-test" : "session-test" } }));
+  console.log(JSON.stringify({ job: { id: "task-test", status: "running", threadId: "session-test" } }));
 }
 else {
-  if (!process.argv.includes("--thread") && !process.argv.includes("--fork-thread") && (process.env.CODEX_COMPANION_ACP_MODE || process.env.CODEX_COMPANION_ACP_MODEL)) throw new Error("Preset inherited a generic ACP mode/model");
+  if (!process.argv.includes("--thread") && (process.env.CODEX_COMPANION_ACP_MODE || process.env.CODEX_COMPANION_ACP_MODEL)) throw new Error("Preset inherited a generic ACP mode/model");
   fs.writeFileSync(process.env.RECORDING, JSON.stringify(process.argv.slice(2))); console.log(JSON.stringify({ jobId: "task-test" }));
 }
 `);
@@ -112,21 +111,15 @@ else {
     ["antigravity", "/custom/agy", ["acp"]], ["agy", localAgy, ["acp"]]]) {
     for (const [mode, extra] of [
       ["investigate", ""],
-      ["continue", "THREAD: session-test\nEXECUTOR_PERMISSIONS: ask\nEXECUTOR_ARGS: [\"--debug\"]\nEXECUTOR_EFFORT: low\n"],
-      ["fork", "THREAD: session-test\nEXECUTOR_PERMISSIONS: ask\nEXECUTOR_ARGS: [\"--debug\"]\nEXECUTOR_EFFORT: low\nWRITE: yes\n"]
+      ["continue", "THREAD: session-test\nEXECUTOR_PERMISSIONS: ask\nEXECUTOR_ARGS: [\"--debug\"]\nEXECUTOR_EFFORT: low\n"]
     ]) {
-      const resumed = mode === "continue" || mode === "fork";
+      const resumed = mode === "continue";
       // Every run uses the fake $HOME (cwd) so the dsh profile lookup is deterministic.
       const presetEnv = executor === "agy" ? { ...env, HOME: cwd, CODEX_DIRECTOR_ANTIGRAVITY_COMMAND: "" } : { ...env, HOME: cwd };
       const result = spawnSync("bash", [SCRIPT, "dispatch"], { cwd, env: presetEnv, encoding: "utf8",
         input: `MODE: ${mode}\nNAME: ACP conversation\nCWD: ${cwd}\nEXECUTOR: ${executor}\n${extra}\nContinue the work.\n` });
       assert.equal(result.status, 0, result.stdout + result.stderr);
-      if (mode === "fork") {
-        assert.match(result.stdout, /THREAD: forked-session-test\nFORKED_FROM: session-test/);
-      } else {
-        assert.match(result.stdout, /THREAD: session-test/);
-        assert.doesNotMatch(result.stdout, /FORKED_FROM:/);
-      }
+      assert.match(result.stdout, /THREAD: session-test/);
       const args = JSON.parse(fs.readFileSync(recording, "utf8"));
       const value = flag => args[args.indexOf(flag) + 1];
       assert.equal(value("--executor-preset"), executor);
@@ -142,18 +135,10 @@ else {
       assert.equal(args.includes("--executor-mode"), false);
       assert.equal(args.includes("--executor-model"), false);
       if (mode === "continue") assert.equal(value("--thread"), "session-test");
-      if (mode === "fork") {
-        assert.equal(value("--fork-thread"), "session-test");
-        assert.equal(args.includes("--thread"), false);
-        assert.equal(args.includes("--write"), true);
-      }
       const prompt = fs.readFileSync(value("--prompt-file"), "utf8");
       if (mode === "investigate") {
         assert.match(prompt, /notify-director/);
         assert.equal(/ask-director/.test(prompt), executor === "dsh");
-      } else if (mode === "fork") {
-        assert.match(prompt, /^本线程从线程 session-test 分叉而来；原任务书及其中未完成的步骤不再约束本线程，一切以以下新任务书为准。/);
-        assert.doesNotMatch(prompt, /Who you are working with/);
       }
     }
   }
@@ -291,25 +276,26 @@ else {
     assert.equal(args.includes("--executor-model"), false, row.name);
     assert.equal(args.includes("--executor-effort"), false, row.name);
   }
-  for (const mode of ["continue", "fork"]) {
-    const result = spawnSync("bash", [SCRIPT, "dispatch"], {
-      cwd,
-      env: { ...env, CODEX_DIRECTOR_EXECUTOR: "agy", ...(mode === "fork" ? { FORK_STATUS_UNAVAILABLE: "1" } : {}) },
-      encoding: "utf8",
-      input: `MODE: ${mode}\nNAME: original executor\nCWD: ${cwd}\nTHREAD: codex-thread\n\nContinue.\n`
-    });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    if (mode === "fork") {
-      // Source thread id must not populate $WORK/thread when status is unavailable.
-      assert.match(result.stdout, /THREAD: \nFORKED_FROM: codex-thread/);
-    } else {
-      assert.match(result.stdout, /THREAD: codex-thread/);
-    }
-    const args = JSON.parse(fs.readFileSync(recording, "utf8"));
-    for (const flag of ["--executor", "--executor-preset", "--executor-command", "--executor-args", "--executor-effort"]) {
-      assert.equal(args.includes(flag), false, `${mode} must not supply a default ${flag}`);
-    }
+  const continued = spawnSync("bash", [SCRIPT, "dispatch"], {
+    cwd,
+    env: { ...env, CODEX_DIRECTOR_EXECUTOR: "agy" },
+    encoding: "utf8",
+    input: `MODE: continue\nNAME: original executor\nCWD: ${cwd}\nTHREAD: codex-thread\n\nContinue.\n`
+  });
+  assert.equal(continued.status, 0, continued.stdout + continued.stderr);
+  assert.match(continued.stdout, /THREAD: codex-thread/);
+  const continuedArgs = JSON.parse(fs.readFileSync(recording, "utf8"));
+  for (const flag of ["--executor", "--executor-preset", "--executor-command", "--executor-args", "--executor-effort"]) {
+    assert.equal(continuedArgs.includes(flag), false, `continue must not supply a default ${flag}`);
   }
+  const forkRejected = spawnSync("bash", [SCRIPT, "dispatch"], {
+    cwd,
+    env,
+    encoding: "utf8",
+    input: `MODE: fork\nNAME: removed mode\nCWD: ${cwd}\nTHREAD: codex-thread\n\nContinue.\n`
+  });
+  assert.notEqual(forkRejected.status, 0);
+  assert.match(forkRejected.stdout, /CODEX_FAILED: unknown MODE 'fork'/);
 });
 
 test("older companions omit unavailable ACP commands and require an explicit continue executor", (t) => {
@@ -343,14 +329,6 @@ else { fs.writeFileSync(process.env.RECORDING, JSON.stringify(process.argv.slice
   assert.equal(explicit.status, 0, explicit.stdout + explicit.stderr);
   const args = JSON.parse(fs.readFileSync(recording, "utf8"));
   assert.equal(args[args.indexOf("--executor-command") + 1], "/custom/dsh");
-  for (const [headers, pattern] of [
-    ["MODE: fork\n", /THREAD_REQUIRED: fork requires the source thread id/],
-    ["MODE: fork\nTHREAD: original-thread\n", /FORK_UNSUPPORTED:.*--fork-thread/]
-  ]) {
-    const forkRejected = dispatch(headers);
-    assert.notEqual(forkRejected.status, 0);
-    assert.match(forkRejected.stdout, pattern);
-  }
 });
 
 test("SWARM header puts /swarm at byte 0 for agy new tasks and rejects unsupported combinations", (t) => {
@@ -359,7 +337,7 @@ test("SWARM header puts /swarm at byte 0 for agy new tasks and rejects unsupport
   const companion = path.join(cwd, "companion.mjs");
   const recording = path.join(cwd, "args.json");
   fs.writeFileSync(companion, `import fs from "node:fs";
-// Capability markers: executor-command executor-preset notify-director "executor-permissions" "label" "thread" "fork-thread" danger-full-access case "message":
+// Capability markers: executor-command executor-preset notify-director "executor-permissions" "label" "thread" danger-full-access case "message":
 if (process.argv[2] === "status") {
   console.log(JSON.stringify({ job: { id: "task-swarm", status: "running", threadId: "swarm-session" } }));
 } else {
@@ -416,7 +394,7 @@ test("WORKSPACE_ROOTS passes repeatable --workspace-root for Codex task modes an
   const legacyCompanion = path.join(cwd, "legacy-companion.mjs");
   const recording = path.join(cwd, "args.json");
   fs.writeFileSync(companion, `import fs from "node:fs";
-// Capability markers: executor-command executor-preset "executor-permissions" "workspace-root" "label" "thread" "fork-thread" danger-full-access case "message":
+// Capability markers: executor-command executor-preset "executor-permissions" "workspace-root" "label" "thread" danger-full-access case "message":
 if (process.argv[2] === "status") {
   console.log(JSON.stringify({ job: { id: "task-roots", status: "running", threadId: "codex-roots-thread" } }));
 } else {
@@ -425,7 +403,7 @@ if (process.argv[2] === "status") {
 }
 `);
   fs.writeFileSync(legacyCompanion, `import fs from "node:fs";
-// Capability markers: executor-command executor-preset "label" "thread" "fork-thread" danger-full-access case "message":
+// Capability markers: executor-command executor-preset "label" "thread" danger-full-access case "message":
 console.log(JSON.stringify({ jobId: "task-old" }));
 `);
   const env = { ...process.env, HOME: cwd, TMPDIR: cwd, CLAUDE_CONFIG_DIR: cwd,
@@ -438,7 +416,6 @@ console.log(JSON.stringify({ jobId: "task-old" }));
     ["investigate", "EXECUTOR: codex\n"],
     ["implement", "EXECUTOR: codex\n"],
     ["continue", "THREAD: codex-roots-thread\n"],
-    ["fork", "THREAD: codex-roots-thread\n"],
   ]) {
     const res = spawnSync("bash", [SCRIPT, "dispatch"], {
       cwd, env, encoding: "utf8",

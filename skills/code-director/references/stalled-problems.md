@@ -18,7 +18,7 @@ Write the strongest target that is strictly better than what is established now 
 
 ## 2. Fan out on the rung
 
-Put several jobs on the same rung, each assigned a different hypothesis or method: bisect, log statistics, a concurrent reproduction loop, reading backwards from the failing assertion. The main line `continue`s or `fork`s the stalled Codex thread, which already read the code; the helpers are fresh cca jobs (fresh Codex jobs when cca is not installed), so their conclusions stay independent (agy for frontend). List the others in `siblings`, and write "只读，不改文件" unless the rung needs a scratch worktree. Every brief carries the dead-end entry IDs and a way out: if the rung cannot be reached, report what was confirmed, what is missing and what would confirm it.
+Put several jobs on the same rung, each assigned a different hypothesis or method: bisect, log statistics, a concurrent reproduction loop, reading backwards from the failing assertion. The main line `continue`s the stalled Codex thread, which already read the code; the helpers are fresh cca jobs (fresh Codex jobs when cca is not installed), so their conclusions stay independent (agy for frontend). List the others in `siblings`, and write "只读，不改文件" unless the rung needs a scratch worktree. Every brief carries the dead-end entry IDs and a way out: if the rung cannot be reached, report what was confirmed, what is missing and what would confirm it.
 
 ## 3. Keep the dead-end list
 
@@ -26,7 +26,7 @@ Directions you or the user already know are fruitless are the most valuable inpu
 
 ## 4. Ratchet
 
-When a job reports the rung reached, rerun its check yourself, then `verify` the entry the job saved (`retract` it if the check fails; save one yourself if the job saved none). A progress rung (a reproduction, a narrower range, a stronger result) moves everyone: write the next rung, strictly stronger than this one, and steer the jobs still on the old rung onto it or cancel them. An eliminated hypothesis only joins the dead-end list: steer the news to the other jobs and leave them on their own hypotheses. `continue` the thread that reached the rung when the next step builds on its context; `fork` it (Codex, cca) when several methods should start from there.
+When a job reports the rung reached, rerun its check yourself, then `verify` the entry the job saved (`retract` it if the check fails; save one yourself if the job saved none). A progress rung (a reproduction, a narrower range, a stronger result) moves everyone: write the next rung, strictly stronger than this one, and steer the jobs still on the old rung onto it or cancel them. An eliminated hypothesis only joins the dead-end list: steer the news to the other jobs and leave them on their own hypotheses. `continue` the thread that reached the rung when the next step builds on its context; start fresh tasks citing the verified context entry IDs when several methods should fan out from there.
 
 If a rung stalls too, relax once more. If that also stalls, stop fanning out and bring the user what is established, the dead ends and the next candidate rung.
 
