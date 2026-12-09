@@ -43,8 +43,7 @@ If two or more tasks repeat the same mistaken assumption or lack the same prereq
 
 Give one agent a whole problem: investigation through implementation and focused verification when authorized. Continue that problem with the same agent, including implementing a plan, audit or design that agent wrote once it is approved; use a fresh agent for an independent review. Dispatch independent tasks together when useful, within the runtime's concurrency limit, which includes the main agent.
 
-Use `collaboration.spawn_agent` with a short, distinct `task_name`, `fork_turns: "none"`, and a self-contained `message`. Use `fork_turns: "all"` instead when the agent's task builds on context already in your own conversation that would be long to restate, for example parallel routes after you and the user settled a plan; a full-history fork inherits your model and reasoning effort and accepts no overrides. Independent reviews and second opinions always use `"none"`. Keep the inherited model and reasoning settings unless the user or applicable instructions explicitly select others. Record the returned agent ID and canonical task name with its goal and assigned directory. Native agent IDs replace the old plugin job/thread IDs.
-
+Use `collaboration.spawn_agent` with a short, distinct `task_name`, `fork_turns: "none"`, and a self-contained `message`. Use `fork_turns: "all"` instead when the agent's task builds on context already in your own conversation that would be long to restate, for example parallel routes after you and the user settled a plan; a full-history fork inherits your model and reasoning effort and accepts no overrides. Independent reviews and second opinions always use `"none"`. Keep the inherited model and reasoning settings unless the user or applicable instructions explicitly select others. Record the returned agent ID and canonical task name with its goal and assigned directory.
 Every new executor message names `$codex-executor`, which carries the working rules, the shared-context procedure and the reply format; add the main agent startup directory and memory index when known. A brief should include:
 
 ```text
@@ -70,7 +69,7 @@ to check (no pasted commands or output), and any branch/commit/files that
 must be preserved.
 ```
 
-Use plain-language briefs, not the old `MODE` headers. An investigation is explicitly read-only, including no test runs that write files unless authorized. An implementation names permitted writes and checks. A review names the exact revision/diff and asks for actionable findings with evidence. Challenge assumptions when that is the requested review focus.
+Use plain-language briefs. An investigation is explicitly read-only, including no test runs that write files unless authorized. An implementation names permitted writes and checks. A review names the exact revision/diff and asks for actionable findings with evidence. Challenge assumptions when that is the requested review focus.
 
 ## Shared files and parallel work
 

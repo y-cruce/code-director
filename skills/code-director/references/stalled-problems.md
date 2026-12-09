@@ -2,8 +2,6 @@
 
 Use this when a problem has stalled: an investigation round came back without a cause you can check, or a job keeps repeating one line of digging without new evidence. Change the question before adding executors.
 
-The pattern comes from the deterministic linear-time MST result (ECCC TR26-339, §1.4). Asking directly for the final result failed. A weaker target that still beat the best known bound succeeded first, then a chain of small improvements, then one final batch given the whole history; the authors verified and simplified the result. The paper does not say how its 15 agents coordinated or whether fewer would have done, so nothing here depends on the number of executors.
-
 ## 1. Relax to a checkable rung
 
 Write the strongest target that is strictly better than what is established now and that you can check yourself by rerunning one command or reading one `file:line`. Good rungs:
@@ -18,7 +16,7 @@ Write the strongest target that is strictly better than what is established now 
 
 ## 2. Fan out on the rung
 
-Put several jobs on the same rung, each assigned a different hypothesis or method: bisect, log statistics, a concurrent reproduction loop, reading backwards from the failing assertion. The main line `continue`s the stalled Codex thread, which already read the code; the helpers are fresh Freehand jobs, so their conclusions stay independent (agy for frontend). List the others in `siblings`, and write "只读，不改文件" unless the rung needs a scratch worktree. Every brief carries the dead-end entry IDs and a way out: if the rung cannot be reached, report what was confirmed, what is missing and what would confirm it.
+Put several jobs on the same rung, each assigned a different hypothesis or method: bisect, log statistics, a concurrent reproduction loop, reading backwards from the failing assertion. The main line `continue`s the stalled thread, which already read the code; the helpers are fresh Freehand jobs, so their conclusions stay independent (agy for frontend). List the others in `siblings`, and write "只读，不改文件" unless the rung needs a scratch worktree. Every brief carries the dead-end entry IDs and a way out: if the rung cannot be reached, report what was confirmed, what is missing and what would confirm it.
 
 ## 3. Keep the dead-end list
 
@@ -32,4 +30,4 @@ If a rung stalls too, relax once more. If that also stalls, stop fanning out and
 
 ## 5. Consolidate
 
-When the user asked only for the cause, stop once you have checked its evidence. Otherwise, when the cause is within reach, send one final round as the plan step of the Standard pipeline (step 2): Codex and agy in parallel, each given every entry ID from this problem and the paths of the reproduction scripts and logs, and asked independently for the root cause with evidence and the minimal fix plan, no edits. Pick one plan and build it on that thread. The reproduction from the rungs is the acceptance test: it must stop failing. Then one Codex review in a fresh thread.
+When the user asked only for the cause, stop once you have checked its evidence. Otherwise, when the cause is within reach, send one final round as the plan step of the Standard pipeline (step 2): Freehand and agy in parallel, each given every entry ID from this problem and the paths of the reproduction scripts and logs, and asked independently for the root cause with evidence and the minimal fix plan, no edits. Pick one plan and build it on that thread. The reproduction from the rungs is the acceptance test: it must stop failing. Then one review in a fresh thread by the executor that did not write the fix (see "Reviews" in SKILL.md).

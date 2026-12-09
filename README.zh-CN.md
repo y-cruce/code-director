@@ -152,7 +152,7 @@ NAME: worker 回答子命令
 
 ### 执行器
 
-`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。派给 Freehand 时显式传 `executor: "freehand"`（别名 `"fhd"`），需要 Codex 时显式传 `executor: "codex"`。`review` 和 `adversarial-review` 不受 `$CODEX_DIRECTOR_EXECUTOR` 影响，默认走 Freehand（显式传 `EXECUTOR: codex` 走 Codex 原生评审）。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：难点在找不明原因以及后端代码怎么工作的问题交给 Freehand，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）；Codex 仍是可用执行器，只在用户点名或 Freehand 明显不合适时派。其他执行器放在并行环节：在 Freehand 调查旁并行派 agy 做辅助只读调查，以及凡要出方案或设计都由 Freehand 和 agy 各出一份对照。评审交给没写这份改动的执行器：agy 或其他执行器写的改动走 Freehand 的 `review`/`adversarial-review`；Freehand 自己写的改动、所有前端评审和用户点名 agy 的评审走 agy 的只读 `investigate`。
+`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。派给 Freehand 时显式传 `executor: "freehand"`（别名 `"fhd"`），需要 Codex 时显式传 `executor: "codex"`。`review` 和 `adversarial-review` 不受 `$CODEX_DIRECTOR_EXECUTOR` 影响，默认走 Freehand（显式传 `EXECUTOR: codex` 走 Codex 原生评审）。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：难点在找不明原因以及后端代码怎么工作的问题交给 Freehand，其余交给 agy，包括设计、实现、给定线索的定向核对和前端（默认跟随 `~/.gemini/antigravity-cli/settings.json` 配置，擅长复杂编码和前端）；Codex 只在用户点名时派。其他执行器只在第二份独立结论可能改变决定时并行加入：首轮调查没找到可核对的原因或结论影响大时，在 Freehand 调查旁加派 agy 做辅助只读调查；方案有实际取舍时，由 Freehand 和 agy 各出一份对照。评审交给没写这份改动的执行器：agy 或其他执行器写的改动走 Freehand 的 `review`/`adversarial-review`；Freehand 自己写的改动、所有前端评审和用户点名 agy 的评审走 agy 的只读 `investigate`。
 
 旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。各执行器的提问与通知命令统一写在 `codex-executor` 技能里；companion 不支持 `ask-director` 时，dsh 把需要回答的问题写进最终回复。
 
