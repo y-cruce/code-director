@@ -64,12 +64,12 @@ Fill `mode`, `name`, `cwd` and `brief` every time (`continue` may omit `cwd`), a
 A thread retains everything the executor read and concluded, so follow-ups on the same problem are faster and more accurate there than in a fresh thread.
 
 - **`continue` (default for sequential follow-ups on one problem)**: implementing, verifying end to end, extending to a neighbouring module, fixing accepted review findings, or answering follow-up questions all `continue` the earlier thread—even across a read-to-write switch, new task name, different files, or hours and other tasks in between. The only exception is the heavy-cause/heavy-fix split in "Executor routing".
-- **Fresh (`investigate` or `implement`)**: use only for work no thread has context for, a thread that clearly went wrong, an independent judgment (reviews and second opinions never `continue` an implementation thread), or parallel branches building on a finished thread (`continue` the original for one route if useful; fresh branches cite its shared context entry IDs and `file:line`).
+- **Fresh (`investigate` or `implement`)**: use only for work no thread has context for, a thread that clearly went wrong or that `continue` fails to restore (do not keep retrying; point the fresh brief at that thread's branch, worktree, reports and context entry IDs), an independent judgment (reviews and second opinions never `continue` an implementation thread), or parallel branches building on a finished thread (`continue` the original for one route if useful; fresh branches cite its shared context entry IDs and `file:line`).
 
 Rules for `continue`:
 
 - Before any `investigate` or `implement`, search existing threads with `mcp__codex__tasks` (`query` from keywords; add `all: true` and optionally `days` when the problem predates this session) or `context.sh find`. If a thread already worked on the needed code or conclusions, `continue` it (picking the one most directly built on).
-- Check every fresh brief before sending: if it tells the executor to read an earlier thread's report/plan or retells background a thread already worked out, `continue` that thread instead (except the Freehand-to-agy split and parallel branches citing shared context IDs).
+- Check every fresh brief before sending: if it tells the executor to read an earlier thread's report/plan or retells background a thread already worked out, `continue` that thread instead (except the Freehand-to-agy split, parallel branches citing shared context IDs, and a thread `continue` failed to restore).
 - `continue` starts a new turn once the job finishes; while the thread is still running, use `mcp__codex__message` (`delivery: "queue"` for a next-turn step, or see "Steering a running job").
 - `continue` runs in the source thread's `cwd` (looked up automatically for this session's threads, same for `message`/`answer`/`result`/`status`/`cancel`; pass the original `cwd` for another session's thread). To write in a worktree, name its absolute path in the brief.
 - State what changed since last time and what to do next in the `continue` brief.
@@ -121,7 +121,7 @@ Call `mcp__codex__answer` with the job, request id, and `answers` keyed by the e
 
 ## Brief template
 
-The brief goes to an executor with none of your conversation. Write it completely and concretely, in Chinese including headings—for task briefs, `continue` rounds, review focus text, messages and answers. Keep code identifiers, commands, paths and quoted log lines verbatim.
+The brief goes to an executor with none of your conversation. Write it completely and concretely, in Chinese including headings—for task briefs, `continue` rounds, review focus text, messages and answers. Keep code identifiers, commands, paths and quoted log lines verbatim. Quote the user's rules verbatim too: do not narrow them, and do not list an alternative the user never mentioned, because executors treat anything in the brief as allowed.
 
 ```
 ## 目标
@@ -171,6 +171,7 @@ Executors can be wrong, and reports paraphrase intermediate state.
 - Spot-check one or two `file:line` claims before trusting a result.
 - Before acting on a deciding conclusion (a root cause, "message was lost", "turn is running"), inspect the raw data yourself (file, job state, command output).
 - A result missing which checks passed, or a conclusion with no `file:line` or commit, goes back as a `continue` asking for that; do not build on it.
+- Give the user as fact only numbers and causes you checked yourself; mark everything else unverified and say what would confirm it.
 
 ### Judging plans and designs
 
@@ -197,7 +198,7 @@ Assign one verdict with that evidence:
 - **Reject**: cite what disproves it (line behaves differently, unreachable guard at `file:line`, nil impact). A rule alone is not a reason; report real out-of-scope defects to the user instead of dropping them.
 - **Unresolved**: if a few reads cannot settle it, `continue` the review thread asking for the exact missing piece (call path, reproduction, failing test) written to a file; never guess.
 
-Reviewer severity is input, not the decision: reject a "high" with no reachable trigger; accept a "low" that corrupts data. Keep checks to cited lines and direct callers (whole-subsystem checks go back as unresolved). Report one line per finding to the user: verdict and evidence (`file:line`, command output).
+Reviewer severity is input, not the decision: reject a "high" with no reachable trigger; accept a "low" that corrupts data. Keep checks to cited lines and direct callers (whole-subsystem checks go back as unresolved). Report one line per finding to the user: verdict and evidence (`file:line`, command output). Include accepted findings you decided not to fix, with the risk that remains; a note in your own records does not count.
 
 ## Reference files
 
