@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Default ACP launcher for Freehand: trust the task cwd via Freehand's own
-# session.set_trust (so AGENTS.md and project skills load in fresh worktrees),
-# then exec `freehand` with the caller's arguments.
+# Default ACP launcher for Freehand: prepare trust and skill links when its
+# Python interpreter is available, then exec `freehand` with the caller's arguments.
 set -euo pipefail
 
 FREEHAND_BIN="${CODEX_DIRECTOR_FREEHAND_COMMAND:-}"
@@ -36,10 +35,9 @@ if [[ "$shebang" == '#!'* ]]; then
   fi
 fi
 if [ -z "$FREEHAND_PY" ] || [ ! -x "$FREEHAND_PY" ]; then
-  echo "freehand-acp: could not find Freehand Python interpreter from shebang of $FREEHAND_BIN" >&2
-  exit 1
+  echo "freehand-acp: warning: could not find Freehand Python interpreter from shebang of $FREEHAND_BIN. Skipping directory trust and skill sync." >&2
+else
+  SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  "$FREEHAND_PY" "$SCRIPT_DIR/freehand-prep.py" 1>&2
 fi
-
-SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-"$FREEHAND_PY" "$SCRIPT_DIR/freehand-prep.py" 1>&2
 exec "$FREEHAND_BIN" "$@"
