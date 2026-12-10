@@ -473,7 +473,8 @@ PY
       pi)
         EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_DIRECTOR_PI_COMMAND:-}}"
         if [ -z "$EXECUTOR_COMMAND" ]; then
-          EXECUTOR_COMMAND=$(command -v pi-acp || true)
+          if [ -x "$HOME/.local/bin/pi-acp" ]; then EXECUTOR_COMMAND="$HOME/.local/bin/pi-acp"
+          else EXECUTOR_COMMAND=$(command -v pi-acp || true); fi
         fi
         if [ -z "$EXECUTOR_COMMAND" ]; then
           echo "CODEX_FAILED: pi-acp not found; install pi-acp or set CODEX_DIRECTOR_PI_COMMAND"; exit 1
