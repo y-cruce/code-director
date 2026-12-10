@@ -162,6 +162,7 @@ NAME: worker 回答子命令
 | `dsh` | 走 ACP 的 DeepSeek Harness；依次查找 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_DSH_COMMAND`、PATH 上的 `dsh`；默认参数取 `CODEX_DIRECTOR_DSH_ARGS`，未设时装了 `acp-fork` profile 就用它 | `EXECUTOR_ARGS`、`EXECUTOR_MODE`（社区 profile 的 `default`/`plan`）、`EXECUTOR_PERMISSIONS`（默认 `allow-once`，可改为 `ask`） |
 | `antigravity`（别名 `agy`） | CLI 自带的 `agy acp`；优先 `~/.local/bin/agy`，其次 PATH；用 `EXECUTOR_COMMAND` 或 `CODEX_DIRECTOR_ANTIGRAVITY_COMMAND` 覆盖 | `EXECUTOR_ARGS`、`EXECUTOR_MODE`、`EXECUTOR_PERMISSIONS`（默认 `allow-once`，可改为 `ask`）、`SWARM`（新建 `investigate`/`implement` 时传 `yes`） |
 | `freehand`（别名 `fhd`） | 走 ACP 的 Freehand（`freehand acp`）；默认启动器 `freehand-acp.sh` 先用 `session.set_trust` 信任 `cwd`，再按 `CODEX_DIRECTOR_FREEHAND_COMMAND`、`~/.local/bin/freehand`、PATH 查找并执行 `freehand acp` | `EXECUTOR_ARGS`（默认 `["acp"]`）、`MODEL`（转为 `acp` 前的 `--model`）、`EXECUTOR_EFFORT`（转为 `acp` 前的 `--effort`） |
+| `pi` | 通过 `pi-acp` 走 ACP 的 Pi（`@earendil-works/pi-coding-agent`）；依次查找 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_PI_COMMAND`、PATH 上的 `pi-acp` | `EXECUTOR_ARGS`（默认 `[]`）、`MODEL`、`EXECUTOR_EFFORT`（对应 `thought_level`） |
 | `acp` | 任何在 stdio 上说 Agent Client Protocol 的 agent | `EXECUTOR_COMMAND`（必填）、`EXECUTOR_ARGS`（JSON 数组）、`EXECUTOR_MODE` |
 
 DSH 依次查找显式 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_DSH_COMMAND`、PATH 上的 `dsh`。默认参数优先取 `CODEX_DIRECTOR_DSH_ARGS`（JSON 数组）；未设置时，`$DSH_HOME` 里装了 `acp-fork` profile 就默认 `["--profile","acp-fork"]`，否则 `["--profile","acp"]`（原生 `acp` profile 没有会话模式，会拒绝 `EXECUTOR_MODE`）。`EXECUTOR_ARGS` 优先于所有默认参数。`acp-fork` 是装在全局 dsh（`0.2.2-rc.5`）里的社区插件 `@8kugames/dsh-zed-acp` `0.3.11`，与 web 共用 `~/.dsh`；原先 `~/.local/share/dsh-fork/` 下的独立运行时已于 2026-11-23 退役。
@@ -188,6 +189,8 @@ ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-execut
 目录软链接包含 `scripts/context.sh`，技能随本 checkout 更新，新建 Antigravity 会话即可发现它。
 
 Freehand（`EXECUTOR: freehand` / `fhd`，原生工具传 `executor: "freehand"` / `"fhd"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并链接本仓库的 `skills/codex-executor` 和 `skills/code-review`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放，运行中 `steer` 会自动打断当前轮并在同一会话重新规划后继续。
+
+Pi（`EXECUTOR: pi`，原生工具传 `executor: "pi"`）依次查找 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_PI_COMMAND`、PATH 上的 `pi-acp`（默认参数 `[]`，默认设置 `PI_SKIP_VERSION_CHECK=1`）。`MODEL` 和 `EXECUTOR_EFFORT` 对应 `pi-acp` 的 `model` 与 `thought_level` 选项，省略时沿用 Pi 默认配置。`continue` 通过 `session/load` 恢复并在新回合前丢弃历史回放，运行中 `steer` 原生走 `_session/steering`。
 
 `MODEL` 指的是执行器自己的模型。
 

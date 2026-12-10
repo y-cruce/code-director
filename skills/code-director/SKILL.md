@@ -1,6 +1,6 @@
 ---
 name: code-director
-description: A way of working where another coding agent executes and Claude only directs. Load this skill for code investigation, debugging, implementation, frontend design, review or a second opinion, and whenever the user says "ask codex", "let codex look", "use codex", or names another executor such as dsh, Antigravity (agy) or freehand (fhd). Each task goes to one executor end to end: Freehand for unknown causes and simple, clear non-frontend tasks, agy (following ~/.gemini/antigravity-cli/settings.json by default) for the rest: design, feature builds, refactors and all frontend work. Follow the process to dispatch the work; Claude only writes the brief, judges the result, and makes the calls.
+description: A way of working where another coding agent executes and Claude only directs. Load this skill for code investigation, debugging, implementation, frontend design, review or a second opinion, and whenever the user says "ask codex", "let codex look", "use codex", or names another executor such as dsh, Antigravity (agy), freehand (fhd) or pi. Each task goes to one executor end to end: Freehand for unknown causes and simple, clear non-frontend tasks, agy (following ~/.gemini/antigravity-cli/settings.json by default) for the rest: design, feature builds, refactors and all frontend work. Follow the process to dispatch the work; Claude only writes the brief, judges the result, and makes the calls.
 ---
 
 # Code director mode

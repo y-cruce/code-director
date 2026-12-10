@@ -30,7 +30,7 @@
 # Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue), EFFORT, MODEL, BASE, COMMIT (Freehand reviews), WRITE, THREAD,
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
-# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | fhd | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
+# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | fhd | pi | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
 # non-Codex agent. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header, review/adversarial-review default to freehand; other modes default to $CODEX_DIRECTOR_EXECUTOR, else codex.
 set -uo pipefail
 
@@ -470,6 +470,17 @@ print(json.dumps(prefix + base))
 PY
         ) || { echo "CODEX_FAILED: invalid EXECUTOR_ARGS (expected a JSON array of strings)"; exit 1; }
         CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "$FREEHAND_ARGS") ;;
+      pi)
+        EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_DIRECTOR_PI_COMMAND:-}}"
+        if [ -z "$EXECUTOR_COMMAND" ]; then
+          EXECUTOR_COMMAND=$(command -v pi-acp || true)
+        fi
+        if [ -z "$EXECUTOR_COMMAND" ]; then
+          echo "CODEX_FAILED: pi-acp not found; install pi-acp or set CODEX_DIRECTOR_PI_COMMAND"; exit 1
+        fi
+        unset CODEX_COMPANION_ACP_MODE CODEX_COMPANION_ACP_MODEL CODEX_COMPANION_ACP_EFFORT
+        export PI_SKIP_VERSION_CHECK="${PI_SKIP_VERSION_CHECK:-1}"
+        CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-[]}") ;;
       acp)
         EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_COMPANION_ACP_COMMAND:-}}"
         if [ -z "$EXECUTOR_COMMAND" ]; then
@@ -480,7 +491,7 @@ PY
         # Mode ids are the agent's own, so an unknown agent gets no default.
         EXECUTOR_MODE="${EXECUTOR_MODE:-${CODEX_DIRECTOR_EXECUTOR_MODE:-}}" ;;
       *)
-        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' (alias 'fhd') or 'acp', got '$EXECUTOR'"; exit 1 ;;
+        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' (alias 'fhd'), 'pi' or 'acp', got '$EXECUTOR'"; exit 1 ;;
     esac
     [ -n "$EXECUTOR_MODE" ] && CMD+=(--executor-mode "$EXECUTOR_MODE")
     if [ -n "$EXECUTOR_PERMISSIONS" ]; then
@@ -498,7 +509,7 @@ PY
       # goes out as written and the driver settles it against the options it
       # actually reports.
       case "$EXECUTOR" in
-        antigravity|agy|cca) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
+        antigravity|agy|cca|pi) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
         *) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-xhigh}}" ;;
       esac
       [ -n "$EXECUTOR_EFFORT" ] && CMD+=(--executor-effort "$EXECUTOR_EFFORT")
