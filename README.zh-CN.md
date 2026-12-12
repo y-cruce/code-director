@@ -152,7 +152,7 @@ NAME: worker 回答子命令
 
 ### 执行器
 
-`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。按需显式传 `executor: "freehand"`（别名 `"fhd"`）、`executor: "agy"`、`executor: "pi"` 或 `executor: "codex"`。`review` 和 `adversarial-review` 不受 `$CODEX_DIRECTOR_EXECUTOR` 影响，默认走 Freehand（显式传 `EXECUTOR: codex` 走 Codex 原生评审）。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：找不明原因、后端代码怎么工作的问题，以及简单明确的非前端任务（已定好的小改动、给定线索的定向核对）交给 Freehand；其余任务（设计、新功能、重构及全部前端工作）由 `agy` 与 `pi` 承担相同职责并均衡分派（两者默认均使用 Gemini 4 Neon High 且额度相互独立，共享相同用户技能、MCP、全局规则与 `~/.agents/memory/` 共享记忆）；Codex 只在用户点名时派。其他执行器只在第二份独立结论可能改变决定时并行加入：首轮调查没找到可核对的原因或结论影响大时，在 Freehand 调查旁加派 `agy` 或 `pi` 做辅助只读调查；方案有实际取舍时，由 Freehand 与 `agy`/`pi` 各出一份对照。评审交给没写这份改动的执行器：`agy`、`pi` 或其他执行器写的改动走 Freehand 的 `review`/`adversarial-review`；Freehand 自己写的改动、所有前端评审和用户点名 `agy`/`pi` 的评审走 `agy` 或 `pi`（均衡分派）的只读 `investigate`。
+`EXECUTOR` 决定新任务的执行器；省略时取 `$CODEX_DIRECTOR_EXECUTOR`，没设才走 Codex。按需显式传 `executor: "freehand"`（别名 `"fhd"`）、`executor: "agy"`、`executor: "pi"` 或 `executor: "codex"`。`review` 和 `adversarial-review` 不受 `$CODEX_DIRECTOR_EXECUTOR` 影响，默认走 Freehand（显式传 `EXECUTOR: codex` 走 Codex 原生评审）。`continue` 会自动恢复原线程的执行器、ACP 命令和参数；显式指定不匹配的执行器会报错。技能让一个任务由一个执行器从头做到尾：找不明原因、后端代码怎么工作的问题、后端的新功能和重构，以及简单明确的非前端任务（已定好的小改动、给定线索的定向核对）交给 Freehand，保持它配置的 `high` 档，不用 `max` 档；全部前端工作和前后端混合的改动由 `agy` 与 `pi` 承担相同职责并均衡分派（两者默认均使用 Gemini 4 Neon High 且额度相互独立，共享相同用户技能、MCP、全局规则与 `~/.agents/memory/` 共享记忆）；Codex 只在用户点名时派。出方案一律由 Freehand 与 `agy`/`pi` 各出一份对照，方案有没有实际取舍要两份都出来才看得出。此外，其他执行器只在第二份独立结论可能改变决定时并行加入：首轮调查没找到可核对的原因或结论影响大时，在 Freehand 调查旁加派 `agy` 或 `pi` 做辅助只读调查。评审交给没写这份改动的执行器：`agy`、`pi` 或其他执行器写的改动走 Freehand 的 `review`/`adversarial-review`；Freehand 自己写的改动、所有前端评审和用户点名 `agy`/`pi` 的评审走 `agy` 或 `pi`（均衡分派）的只读 `investigate`。
 
 旧 companion 不支持 `executor-preset` 时，continue 必须显式写原执行器；升级并重载插件后才能自动恢复。各执行器的提问与通知命令统一写在 `codex-executor` 技能里；companion 不支持 `ask-director` 时，dsh 把需要回答的问题写进最终回复。
 
@@ -212,7 +212,7 @@ Codex 的上下文窗口很大，一个线程会记住它读过的所有代码�
 - 同一个问题按顺序推进的后续派发（继续调查、追问、按调查结果实现、修 review 问题）都用 `MODE: continue`，头部带上这个 `THREAD:`。
 - 两个以上并行任务都要依赖同一次前置排查或上下文（比如一次调查后分到多个 worktree 并行写实现，或同时试多套方案）时，需要的话可对原线程执行 `MODE: continue` 推进一条线，其余分支新开任务并在任务书中引用共享上下文条目 ID。
 - 按下一步需要的上下文选线程。调查、验证或方案得出结论后，按结论实现或做端到端验证都续那个线程，从只读转为写代码、改动别的文件也一样。任务书要让新任务去读某个线程写的报告时，直接交给那个线程；该线程还在跑，就用 `message --queue` 把下一步排给它。评审和独立二审始终新建线程。
-- 实现分两轮，在同一个线程上做：先用 `investigate` 只出最小方案、不改文件；Claude 删减并批准后，再用 `continue` 加 `WRITE: yes` 按批准的范围实现。简单任务跳过方案轮，直接派给 Freehand（前端派 agy）一次 `implement` 做完。简单任务要同时满足四条：需求已由用户或已批准的设计稿定下；只在一个仓库里按现有结构增加内容，不新建模块；不改公共接口、数据结构、线上默认路径，不写生产数据、不碰资金；结果能直接验证。
+- 实现分两轮，在同一个线程上做：先用 `investigate` 只出最小方案、不改文件；Claude 删减并批准后，再用 `continue` 加 `WRITE: yes` 按批准的范围实现。方案轮把同一份任务书同时派给 Freehand 和 `agy`/`pi`，Claude 对照两份方案后在选中的线程上实现（前端的实现留在 `agy`/`pi` 线程）。简单任务跳过方案轮，直接派给 Freehand（前端派 `agy`/`pi`）一次 `implement` 做完。简单任务要同时满足四条：需求已由用户或已批准的设计稿定下；只在一个仓库里按现有结构增加内容，不新建模块；不改公共接口、数据结构、线上默认路径，不写生产数据、不碰资金；结果能直接验证。
 - 长期闲置的 Codex 线程上下文过重时，可在下次 `continue` 前运行 `bash ~/.claude/skills/code-director/scripts/dispatch.sh compact (<job-id> | --thread <thread-id>) [--cwd <repo>]` 手动压缩上下文（仅限闲置的 Codex 线程；输出 `COMPACTED [job=<id>] thread=<thread>`、`COMPACT_FAILED ...`，旧版插件输出 `COMPACT_UNSUPPORTED:` 并以退出码 2 返回）。
 - dispatch.sh 会核对请求的线程和插件即将续的线程是否一致，不一致就报 `THREAD_MISMATCH`，不会悄悄续到错的线程上。
 
