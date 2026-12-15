@@ -90,7 +90,7 @@ Nothing waits on a job, and slowness is no reason to re-dispatch. The plugin pus
 | `event` | What to do |
 |---|---|
 | `job_completed` | Carries the final reply; `mcp__codex__result` returns full output (including review conclusions and thread id). Judge it (see "Judging results"). |
-| `job_failed`, `job_cancelled` | Report the reason and key log lines to the user. Do not take over and redo the task yourself. |
+| `job_failed` | Report the reason and key log lines to the user. Do not take over and redo the task yourself. Cancelling sends no event: the cancel call's own result reports it. |
 | `question_opened` | Answer it (see "Answering questions"). The job waits. |
 | `director_notified` | Mid-run note: clear the blocker, make the decision, relay to another task, or start unblocked parallel work. With `pending_request=<n>`, answer that question first. If it reports a major direction change sent by the user via the tasks pane, judge against the new direction instead of steering back. |
 
