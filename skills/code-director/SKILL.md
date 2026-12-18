@@ -86,7 +86,7 @@ Rules for `continue`:
 
 - **Freehand default (`review` / `adversarial-review`)**: uses `code-review`; set `base` for committed branch changes, `commit` for one commit, or omit both for working-tree changes. Pass focus text as `brief` for `adversarial-review` (a short placeholder for `review`). Returns a job id at dispatch; read the Markdown report with `mcp__codex__result`.
 - **Codex native (`executor: "codex"`)**: commit to a branch and set `base` so only the committed diff is reviewed; without `base`, untracked files are inlined and >3 untracked files triggers a review-task fallback that writes to the path in `NOTE:` (brief must list changed files). Native Codex reviews start detached (`JOB:` empty; completion event carries the job id), whereas the fallback returns `JOB:` at once.
-- **agy / pi review**: `mode: "investigate"` with a read-only review brief naming the branch, base and commits.
+- **agy / pi review**: `mode: "investigate"` with a read-only review brief naming the branch, base and commits. The brief asks for defects with `file:line` and a reachable trigger, and for style and naming issues only as `Nit`, at most five: uncapped nits turn into fix commits and extra review rounds.
 - **Thread handling**: a review keeps its own thread (shown in `mcp__codex__result`'s footer). `continue` the review thread to ask for missing evidence/reproduction written to a file; send accepted fixes to the implementation thread so the review stays independent.
 
 ## While jobs run
@@ -200,7 +200,7 @@ A review report is a set of claims to verify—forwarding findings, or dismissin
 
 Assign one verdict with that evidence:
 
-- **Accept**: real location, reachable trigger, impact worth fixing → `continue` (`write: true`) to the implementation thread.
+- **Accept**: real location, reachable trigger, impact worth fixing → `continue` (`write: true`) to the implementation thread. A `Nit` never gets a fix round of its own: fold accepted nits into a fix `continue` that is going anyway, otherwise list them to the user.
 - **Reject**: cite what disproves it (line behaves differently, unreachable guard at `file:line`, nil impact). A rule alone is not a reason; report real out-of-scope defects to the user instead of dropping them.
 - **Unresolved**: if a few reads cannot settle it, `continue` the review thread asking for the exact missing piece (call path, reproduction, failing test) written to a file; never guess.
 
