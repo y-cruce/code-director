@@ -24,6 +24,5 @@ for NAME in "${SKILLS[@]}"; do
   fi
 done
 
-echo "Shared context tool: $DEST/${SKILLS[0]}/scripts/context.sh"
 echo 'Available on your next Codex turn.'
 [ "${SKILLS[0]}" != codex-director ] || echo 'Invoke the director with $codex-director; its executors load $codex-executor.'

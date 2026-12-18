@@ -1,6 +1,6 @@
 ---
 name: codex-executor
-description: "Working rules and the shared repository context library for executing a task a main agent assigned to you. Use only when the task came from a main agent: a message saying you were started by a director agent (a Claude Code code-director dispatch), or a brief that begins with ROLE: executor (a codex-director parent), or such a message naming $codex-executor. Do not use when a human is talking to you directly or when you are the main agent."
+description: "Working rules for executing a task a main agent assigned to you. Use only when the task came from a main agent: a message saying you were started by a director agent (a Claude Code code-director dispatch), or a brief that begins with ROLE: executor (a codex-director parent), or such a message naming $codex-executor. Do not use when a human is talking to you directly or when you are the main agent."
 ---
 
 # Codex executor
@@ -46,31 +46,6 @@ node "$CODEX_ACP_COMPANION_PATH" ask-director --question "Question with context"
 
 This single-choice command also accepts a free-text director answer. It blocks, prints the answer to stdout, and exits nonzero with an explanation on cancellation or the 10-minute deadline. Never infer an answer from a timeout or repeat a pending question. For dsh `bash`, set `timeoutMs: 600000` (its default is 120000 ms and the usual cap is 600000 ms). If the call moves to a background job, collect that same job with `job_output`. Compositions without a job registry may kill the command at their shell deadline; report that and check the pending request instead of guessing. agy continues using its native tools.
 
-## Shared context
-
-The tool is `scripts/context.sh` in this skill's directory. Call it with `bash` and its absolute path, from CWD or with `--cwd <repo>`; `--files` paths are relative to that directory.
-
-Before work:
-
-1. `bash <tool> rules [--from <startup directory>] [--memory <index>]`, passing the main agent startup directory and memory index when the brief or note gives them. Read every listed file: these are rules the director loads that the executor may not load automatically. The memory index is read-only; open the memories it links when they bear on the task.
-2. `bash <tool> find <task keywords>` and `bash <tool> find --kind repo-map`, then `show <id>` for relevant entries. Before citing an entry, recheck its file:line against current code, especially entries marked "可能过期".
-
-While working, save a conclusion when another task would otherwise have to rediscover it:
-
-| Kind | Save when |
-|---|---|
-| `repo-map` | No map exists yet: save one once you have learned the repository layout |
-| `root-cause` | You established the cause of a bug, with evidence |
-| `code-path` | A non-obvious path took real reading to trace |
-| `pitfall` | A build, test or environment trap cost you time |
-| `decision` | A technical choice was made, with the reason |
-
-```bash
-printf '%s\n' 'Conclusion with path/to/file:line evidence.' | bash <tool> save --kind code-path --title 'Short title' --files path/to/file,other/file
-```
-
-The body comes from stdin and carries the file:line evidence. Use `--supersedes <id>` when correcting an entry. Ordinary progress and one-off details stay in your reply. New entries are unverified; only the director verifies or retracts them.
-
 ## Delivery
 
 The director decides from your final reply alone. State what you did and which checks passed, and give the locations it can check: file:line, commit hashes, output file paths. Report each check as passed or failed; do not paste commands or their output. Report in the final reply only; never send progress mid-run.
@@ -79,5 +54,4 @@ End your reply with:
 
 - **Evidence**: which checks passed, and the file:line, commits or files that show the work is done.
 - Any branch, commit (including submodule commits) or remaining files the director must preserve.
-- The IDs of entries you saved.
 - "建议记住": user preferences, decisions or corrections the director should consider for memory, or "none".

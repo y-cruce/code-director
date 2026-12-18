@@ -22,14 +22,13 @@ For a persistent routing rule, add the block in [docs/agents-md-snippet.md](docs
 
 ## Claude Code edition: what it consists of
 
-The Claude Code edition installs a skill with two scripts, a Codex skill for its executors, and one config snippet:
+The Claude Code edition installs a skill with its dispatch script, a Codex skill for its executors, and one config snippet:
 
 | File | Purpose |
 |---|---|
 | `skills/code-director/SKILL.md` | Working rules for the Claude main thread: what to delegate, how to write a brief, how to run things in parallel, how the review loop works |
 | `skills/code-director/scripts/dispatch.sh` | All dispatch logic: picks the executor and its command by MODE, prepends the director note, starts the run through the plugin's `codex-companion.mjs`, waits, collects; `dispatch` starts a job in one call, `follow` blocks on a job's event stream until the director must act, `events` streams job events for SDK/headless consumers |
-| `skills/code-director/scripts/context.sh` | Repository conclusions and discovery of rules and memory the executor needs |
-| `skills/codex-executor/SKILL.md` | Codex skill a dispatched task follows: working rules, the shared-context procedure and the reply format |
+| `skills/codex-executor/SKILL.md` | Codex skill a dispatched task follows: working rules and the reply format |
 | `docs/claude-md-snippet.md` | A routing rule for `CLAUDE.md` so that matching tasks always go through this path |
 
 Flow:
@@ -57,28 +56,6 @@ sequenceDiagram
     C->>C: runs tests, spot-checks file:line claims
     C->>U: reports
 ```
-
-## Shared context
-
-Executors follow the `codex-executor` skill, which loads only for a task a main agent assigned; the director note names it, and a non-Codex executor gets its path to read. Before starting an investigation or implementation, executors run `context.sh rules` and read the listed rules and memory index, then `find` for related conclusions. The Claude route locates the startup directory from its transcript, with a session-ID fallback; when that information is unavailable, repository rules and conclusions still work. The Codex main agent names the same skill in each new executor message. Executors save a repository map if absent, check cited file:line evidence, run relevant checks, and return saved entry IDs and suggested memories. The main agent owns memory writes, summaries, entry verification and communication between tasks.
-
-Conclusions are Markdown files under `<git-common-dir>/agent-context/entries/`, shared by all worktrees of that repository and outside tracked files. They record a commit, file blobs and source thread; `find` and `show` mark changed or missing files "可能过期" (possibly stale). Entries start `unverified`. The director checks evidence before verifying or retracting them. Verification changes status and preserves the original file hashes.
-
-From a repository, use the Claude tool path below, or `${CODEX_HOME:-$HOME/.codex}/skills/codex-director/scripts/context.sh` on the Codex route:
-
-```bash
-CONTEXT=~/.claude/skills/code-director/scripts/context.sh
-bash "$CONTEXT" rules --from /main-agent/startup --memory /path/to/memory/MEMORY.md
-bash "$CONTEXT" find --kind repo-map
-bash "$CONTEXT" find routing
-bash "$CONTEXT" show <id>
-printf '%s\n' 'Conclusion with path/to/file:line evidence.' | bash "$CONTEXT" save --kind code-path --title 'Routing path' --files path/to/file
-bash "$CONTEXT" verify <id>
-bash "$CONTEXT" retract <id> --reason 'Evidence no longer supports this conclusion'
-bash "$CONTEXT" find --all
-```
-
-All commands accept `--cwd /path/to/repo`; `--files` paths are relative to that directory. `rules` accepts optional `--from` and `--memory`: it lists `CLAUDE.md` files above the target repository, including common ancestors of sibling worktrees and directories between startup and repository root, plus in-repository `CLAUDE.md` files where neither `AGENTS.md` nor `AGENTS.override.md` is present, and an existing memory index. Each listed `CLAUDE.md` is followed by existing whole-line `@path` imports, resolved relative to its directory with `~/` supported; imports expand one level and rule paths are deduplicated in order. Ancestor `AGENTS.md` and `AGENTS.override.md` files appear only when imported. Use `--source` to override the automatic `CODEX_THREAD_ID` source, and `--supersedes <id>` when saving a correction. Retracted entries are hidden unless `find --all` is used. Before dispatching new work the director searches for prior conclusions and continues their source thread when it belongs to this checkout; reviews keep a fresh thread.
 
 ## Relationship to the official Codex plugin
 
@@ -186,7 +163,7 @@ mkdir -p ~/.gemini/antigravity-cli/skills
 ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-executor
 ```
 
-The directory link includes `scripts/context.sh` and keeps the installed skill synchronized with this checkout. A new Antigravity session discovers it.
+The directory link keeps the installed skill synchronized with this checkout. A new Antigravity session discovers it.
 
 Freehand (`EXECUTOR: freehand` / `fhd`, or `executor: "freehand"` / `"fhd"`) runs `skills/code-director/scripts/freehand-acp.sh` by default (unless `EXECUTOR_COMMAND` is explicitly set), looking up `CODEX_DIRECTOR_FREEHAND_COMMAND`, executable `~/.local/bin/freehand`, then `freehand` on PATH. The launcher marks an undecided task `cwd` as trusted using Freehand's own `session.set_trust` (so `AGENTS.md` and project skills load in fresh linked worktrees without overriding an explicit `untrusted` setting), syncs enabled Codex user skills (`$CODEX_HOME/skills` and `~/.agents/skills`, plus this repo's `skills/codex-executor` and `skills/code-review`) into `~/.freehand/skills` as symlinks, and execs `freehand acp`. For new sessions, `MODEL` and `EXECUTOR_EFFORT` (`none|low|medium|high|xhigh|max`) are converted to `--model` and `--effort` before `acp`; omitting both keeps Freehand's own defaults. Both apply to new sessions only—omit them on `continue` (passing `MODEL` on `continue` fails with `UNSUPPORTED_CAPABILITY`). `continue` restores the thread through `session/load` while discarding history replay before the new turn starts, and mid-turn `steer` automatically interrupts and replans in the same session.
 
@@ -210,7 +187,7 @@ Codex has a very large context window, and a thread keeps everything Codex has r
 
 - Every task result comes back with a `THREAD: <id>` line.
 - Sequential follow-ups on the same problem (more investigation, a follow-up question, implementing what was found, fixing review findings) use `MODE: continue` with that `THREAD:` in the header.
-- When two or more parallel tasks need the same prior investigation or context (such as parallel worktree implementations from one investigation, or competing approaches), `continue` the original thread for one route if useful and dispatch fresh tasks for the rest whose briefs cite the shared context entry IDs.
+- When two or more parallel tasks need the same prior investigation or context (such as parallel worktree implementations from one investigation, or competing approaches), `continue` the original thread for one route if useful and dispatch fresh tasks for the rest whose briefs cite `file:line` and the prior thread's conclusions.
 - The thread is chosen by the context the next task needs. Implementing or verifying end to end what an investigation, verification or plan concluded continues that thread, even when the task switches from reading to writing or touches other files. A brief that would point a fresh task at an earlier thread's report goes to that thread instead; a thread still running gets the next step queued with `message --queue`. Reviews and independent second opinions start fresh.
 - Implementation runs in two rounds on one thread: an `investigate` that returns the minimal plan without editing files, then, once Claude has trimmed and approved it, a `continue` with `WRITE: yes` that builds only the approved scope. The plan round sends the same brief to Freehand and `agy`/`pi` in parallel; Claude compares the two plans and builds on the chosen thread (frontend builds stay on `agy`/`pi`). A simple task skips the plan round and goes to Freehand (`agy`/`pi` for frontend) as one `implement`: its requirement is settled (by the user or an approved mockup), it adds to one repository without new modules, it changes no shared interface, schema, live default path, production write or money flow, and its result can be checked directly.
 - When a long idle Codex thread has accumulated heavy context before its next `continue`, compact it manually with `bash ~/.claude/skills/code-director/scripts/dispatch.sh compact (<job-id> | --thread <thread-id>) [--cwd <repo>]` (Codex-only, idle threads only; prints `COMPACTED [job=<id>] thread=<thread>`, `COMPACT_FAILED ...`, or `COMPACT_UNSUPPORTED:` with exit 2).
@@ -277,7 +254,7 @@ From Bash, use `dispatch.sh answer <job-id> <request-id> <answers-file> --cwd <r
 
 The plugin manages fallback delivery when the channel is unavailable, including Monitor watches for older producers and ACP worker-exit recovery. In SDK/headless sessions without plugin hooks, consume `dispatch.sh events --cwd <repo>`, or use `dispatch.sh follow <job-id> --cwd <repo>` to block on one job. An event stream ends with `IDLE_EXIT` after an hour without an active job; restart it before the next dispatch. Unknown `events` and `follow` options are rejected with the supported options named.
 
-Executors know who started them. For `investigate` and `implement`, the worker script prepends only a minimal note to the brief: the task was started by a director agent rather than a human, where to load `codex-executor` (`$codex-executor` for Codex, its path for other executors), and per-task values (`SIBLINGS:`, startup directory, memory index, and any `WORKSPACE_ROOTS`). Shared rules live once in `codex-executor` — including worktree/cache/submodule handling, not coordinating directly with sibling tasks, and each executor's question and mid-run notification channels (`request_user_input` and `notify_director` for Codex; native questions or `ask-director`, plus `notify-director`, for ACP). Mid-run notes arrive as a `director_notified` event while the job keeps running, carrying `pending_request=<id>` when a structured question was open at that moment so the director answers it instead of sending a message. Tasks never talk to each other; the director relays.
+Executors know who started them. For `investigate` and `implement`, the worker script prepends only a minimal note to the brief: the task was started by a director agent rather than a human, where to load `codex-executor` (`$codex-executor` for Codex, its path for other executors), and per-task values (`SIBLINGS:` and any `WORKSPACE_ROOTS`). Shared rules live once in `codex-executor` — including worktree/cache/submodule handling, not coordinating directly with sibling tasks, and each executor's question and mid-run notification channels (`request_user_input` and `notify_director` for Codex; native questions or `ask-director`, plus `notify-director`, for ACP). Mid-run notes arrive as a `director_notified` event while the job keeps running, carrying `pending_request=<id>` when a structured question was open at that moment so the director answers it instead of sending a message. Tasks never talk to each other; the director relays.
 
 All command selection, review fallbacks, and the director note live in `skills/code-director/scripts/dispatch.sh` (`dispatch` is `launch` plus `collect`), so the logic can be tested with `bash -n` and a stub companion.
 

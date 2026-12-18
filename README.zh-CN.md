@@ -22,14 +22,13 @@ bash ./install-codex.sh
 
 ## Claude Code 版本：做了什么
 
-Claude Code 版本包含一份技能、两个脚本、一份给执行任务用的 Codex 技能和一段配置：
+Claude Code 版本包含一份技能、派单脚本、一份给执行任务用的 Codex 技能和一段配置：
 
 | 文件 | 作用 |
 |---|---|
 | `skills/code-director/SKILL.md` | 给 Claude 主线程的工作规则：什么活派出去、任务书怎么写、并行怎么派、review 循环怎么跑 |
 | `skills/code-director/scripts/dispatch.sh` | 全部派单逻辑：按 MODE 选执行器和命令、加上给执行器的调度者说明、通过插件的 `codex-companion.mjs` 启动、等待、收集；`dispatch` 一次调用启动一个任务，`follow` 阻塞跟随一个任务的事件流直到主会话需要出手，`events` 为 SDK/headless 场景输出任务事件 |
-| `skills/code-director/scripts/context.sh` | 保存仓库结论，列出执行任务需要补读的规则与记忆索引 |
-| `skills/codex-executor/SKILL.md` | 派出的 Codex 任务遵循的技能：工作规则、共享上下文的用法和回复格式 |
+| `skills/codex-executor/SKILL.md` | 派出的 Codex 任务遵循的技能：工作规则和回复格式 |
 | `docs/claude-md-snippet.md` | 加进 `CLAUDE.md` 的路由规则，保证相关任务每次都走这条路 |
 
 工作流程：
@@ -57,28 +56,6 @@ sequenceDiagram
     C->>C: 跑测试、抽查 文件:行号
     C->>U: 汇报
 ```
-
-## 共享上下文
-
-子 agent 按 `codex-executor` 技能工作，这个技能只在收到主 agent 派来的任务时加载；派单说明会点名它，非 Codex 执行器拿到它的路径自行读取。子 agent 开始排查或实现前，先运行 `context.sh rules` 并读它列出的规则文件和记忆索引，再用 `find` 查相关结论。Claude 路线从会话记录定位启动目录，拿不到路径时按会话 ID 兜底；启动信息未知时，仓库内的规则和结论仍可用。Codex 主 agent 在新任务消息里点名同一个技能。子 agent 在缺少仓库地图时存一条，引用前复核 file:line，交付前跑相关检查，回复附上保存的条目 ID 和“建议记住”。主 agent 负责记忆写入、总结、结论核实和任务间的消息转发。
-
-结论是一条一个 Markdown 文件，放在 `<git-common-dir>/agent-context/entries/`，同一仓库的 worktree 共用，位于跟踪文件之外。条目记录 commit、文件 blob 和来源线程；文件修改或缺失时，`find` 和 `show` 标出“可能过期”。新条目默认 `unverified`，主 agent 核对证据后核实或撤回；核实只改状态，保留原始文件 hash。
-
-在仓库中使用下列 Claude 工具路径；Codex 路线使用 `${CODEX_HOME:-$HOME/.codex}/skills/codex-director/scripts/context.sh`：
-
-```bash
-CONTEXT=~/.claude/skills/code-director/scripts/context.sh
-bash "$CONTEXT" rules --from /主agent启动目录 --memory /记忆目录/MEMORY.md
-bash "$CONTEXT" find --kind repo-map
-bash "$CONTEXT" find 路由
-bash "$CONTEXT" show <id>
-printf '%s\n' '结论，附 path/to/file:line 证据。' | bash "$CONTEXT" save --kind code-path --title '路由路径' --files path/to/file
-bash "$CONTEXT" verify <id>
-bash "$CONTEXT" retract <id> --reason '当前证据不再支持这条结论'
-bash "$CONTEXT" find --all
-```
-
-所有命令都接受 `--cwd /仓库路径`，`--files` 相对该目录解析。`rules` 的 `--from`、`--memory` 均可省略：它列出目标仓库根以上的 `CLAUDE.md`（包括兄弟 worktree 的共同上级目录，以及启动目录到仓库根之间的目录）、仓库内既没有 `AGENTS.md` 也没有 `AGENTS.override.md` 的目录里的 `CLAUDE.md`，以及存在的记忆索引。每份 `CLAUDE.md` 后紧跟其中整行 `@路径` 导入的现存文件，路径相对该文件所在目录解析，支持 `~/`；只展开一层，规则路径按顺序去重。上级目录的 `AGENTS.md` 和 `AGENTS.override.md` 仅在被导入时列出。`--source` 可覆盖自动记录的 `CODEX_THREAD_ID` 来源；保存纠正后的结论时用 `--supersedes <id>`。撤回的条目仅在 `find --all` 中显示。主 agent 派新工作前先查结论，来源线程属于当前 checkout 时优先续接；评审使用独立线程。
 
 ## 和官方 Codex 插件的关系
 
@@ -186,7 +163,7 @@ mkdir -p ~/.gemini/antigravity-cli/skills
 ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-executor
 ```
 
-目录软链接包含 `scripts/context.sh`，技能随本 checkout 更新，新建 Antigravity 会话即可发现它。
+目录软链接让技能随本 checkout 更新，新建 Antigravity 会话即可发现它。
 
 Freehand（`EXECUTOR: freehand` / `fhd`，原生工具传 `executor: "freehand"` / `"fhd"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并链接本仓库的 `skills/codex-executor` 和 `skills/code-review`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放，运行中 `steer` 会自动打断当前轮并在同一会话重新规划后继续。
 
@@ -210,7 +187,7 @@ Codex 的上下文窗口很大，一个线程会记住它读过的所有代码�
 
 - 每次 task 类结果都带回一行 `THREAD: <id>`。
 - 同一个问题按顺序推进的后续派发（继续调查、追问、按调查结果实现、修 review 问题）都用 `MODE: continue`，头部带上这个 `THREAD:`。
-- 两个以上并行任务都要依赖同一次前置排查或上下文（比如一次调查后分到多个 worktree 并行写实现，或同时试多套方案）时，需要的话可对原线程执行 `MODE: continue` 推进一条线，其余分支新开任务并在任务书中引用共享上下文条目 ID。
+- 两个以上并行任务都要依赖同一次前置排查或上下文（比如一次调查后分到多个 worktree 并行写实现，或同时试多套方案）时，需要的话可对原线程执行 `MODE: continue` 推进一条线，其余分支新开任务并在任务书中引用 `file:line` 和前序线程的结论。
 - 按下一步需要的上下文选线程。调查、验证或方案得出结论后，按结论实现或做端到端验证都续那个线程，从只读转为写代码、改动别的文件也一样。任务书要让新任务去读某个线程写的报告时，直接交给那个线程；该线程还在跑，就用 `message --queue` 把下一步排给它。评审和独立二审始终新建线程。
 - 实现分两轮，在同一个线程上做：先用 `investigate` 只出最小方案、不改文件；Claude 删减并批准后，再用 `continue` 加 `WRITE: yes` 按批准的范围实现。方案轮把同一份任务书同时派给 Freehand 和 `agy`/`pi`，Claude 对照两份方案后在选中的线程上实现（前端的实现留在 `agy`/`pi` 线程）。简单任务跳过方案轮，直接派给 Freehand（前端派 `agy`/`pi`）一次 `implement` 做完。简单任务要同时满足四条：需求已由用户或已批准的设计稿定下；只在一个仓库里按现有结构增加内容，不新建模块；不改公共接口、数据结构、线上默认路径，不写生产数据、不碰资金；结果能直接验证。
 - 长期闲置的 Codex 线程上下文过重时，可在下次 `continue` 前运行 `bash ~/.claude/skills/code-director/scripts/dispatch.sh compact (<job-id> | --thread <thread-id>) [--cwd <repo>]` 手动压缩上下文（仅限闲置的 Codex 线程；输出 `COMPACTED [job=<id>] thread=<thread>`、`COMPACT_FAILED ...`，旧版插件输出 `COMPACT_UNSUPPORTED:` 并以退出码 2 返回）。
@@ -240,7 +217,7 @@ Codex 在跑的时候，执行 `/codex:status` 能看到本仓库正在跑和最
 
 插件负责 channel 不可用时的通知回退，包括旧版任务和 ACP worker 异常退出恢复所用的 Monitor。SDK/headless 场景没有插件 hooks 时，可消费 `dispatch.sh events --cwd <仓库>`，或用 `dispatch.sh follow <job-id> --cwd <仓库>` 阻塞等待单个任务。事件流在连续一小时没有活跃任务后以 `IDLE_EXIT` 退出，下次派发前需重新启动。`events` 和 `follow` 收到未知参数时会列出支持项并以非零状态退出。
 
-执行器知道自己是被谁启动的。`investigate` 和 `implement` 两种模式下，worker 脚本只在任务书前面加一段极简说明：你是由调度代理启动的、去读 `codex-executor` 技能（Codex 点名 `$codex-executor`，其他执行器给绝对路径），以及随任务变化的值（`SIBLINGS:`、主 agent 启动目录、记忆索引路径和 `WORKSPACE_ROOTS`）。通用规则统一收在 `codex-executor` 技能里——包括 worktree、依赖缓存与子模块规则、不与并行任务自行协调，以及各执行器的提问和中途通知方式（Codex 用 `request_user_input` 与 `notify_director`，ACP 用原生提问或 `ask-director` 以及 `notify-director`）。中途通知以 `director_notified` 事件送达，任务继续跑；发送时若有结构化反问挂起，事件会带上 `pending_request=<id>`，提示主会话先去回答而不是发消息。任务之间不直接对话，全部由主会话中转。
+执行器知道自己是被谁启动的。`investigate` 和 `implement` 两种模式下，worker 脚本只在任务书前面加一段极简说明：你是由调度代理启动的、去读 `codex-executor` 技能（Codex 点名 `$codex-executor`，其他执行器给绝对路径），以及随任务变化的值（`SIBLINGS:` 和 `WORKSPACE_ROOTS`）。通用规则统一收在 `codex-executor` 技能里——包括 worktree、依赖缓存与子模块规则、不与并行任务自行协调，以及各执行器的提问和中途通知方式（Codex 用 `request_user_input` 与 `notify_director`，ACP 用原生提问或 `ask-director` 以及 `notify-director`）。中途通知以 `director_notified` 事件送达，任务继续跑；发送时若有结构化反问挂起，事件会带上 `pending_request=<id>`，提示主会话先去回答而不是发消息。任务之间不直接对话，全部由主会话中转。
 
 选哪条 Codex 命令、review 的兜底、给 Codex 的说明都在 `skills/code-director/scripts/dispatch.sh` 里（`dispatch` 等于 `launch` 加 `collect`），脚本本身可以用 `bash -n` 和桩 companion 测试。
 

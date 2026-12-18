@@ -75,46 +75,13 @@ parse_input() {
 }
 
 executor_skill_note() {
-  python3 - "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/codex-executor/SKILL.md" "${EXECUTOR:-codex}" <<'PY'
-import json, os, pathlib, sys
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-if sys.argv[2] == "codex":
-    print("Use the $codex-executor skill and follow it (working rules, asking/notifying the director, shared context, delivery).")
-else:
-    print("Read `" + sys.argv[1] + "` and follow it (working rules, asking/notifying the director, shared context, delivery).")
-start = None
-memory = None
-try:
-    transcript = pathlib.Path(os.environ.get("CODEX_COMPANION_TRANSCRIPT_PATH", ""))
-    if not transcript.is_file():
-        session = os.environ.get("CODEX_COMPANION_SESSION_ID", "")
-        config = pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR", pathlib.Path.home() / ".claude"))
-        matches = sorted((config / "projects").glob("*/" + session + ".jsonl")) if session and pathlib.Path(session).name == session else []
-        transcript = matches[0] if len(matches) == 1 else None
-    if transcript:
-        with transcript.open(encoding="utf-8", errors="replace") as f:
-            for line in f:
-                try:
-                    record = json.loads(line)
-                except (ValueError, RecursionError):
-                    continue
-                value = record.get("cwd") if isinstance(record, dict) else None
-                if isinstance(value, str) and value.strip():
-                    start = value
-                    break
-    if start:
-        index = transcript.parent / "memory" / "MEMORY.md"
-        if index.is_file():
-            memory = index
-except Exception:
-    # Optional startup metadata must not break the note.
-    start = None
-    memory = None
-if start:
-    print("Main agent startup directory (for `rules --from`): `" + start + "`.")
-    if memory:
-        print("Memory index (for `rules --memory`, read-only): `" + str(memory) + "`.")
-PY
+  if [ "${EXECUTOR:-codex}" = codex ]; then
+    printf '%s\n' 'Use the $codex-executor skill and follow it (working rules, asking/notifying the director, delivery).'
+  else
+    local skill_path
+    skill_path="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/codex-executor/SKILL.md"
+    printf 'Read `%s` and follow it (working rules, asking/notifying the director, delivery).\n' "$skill_path"
+  fi
 }
 
 # Minimal note prepended to investigate/implement briefs (and Freehand reviews).

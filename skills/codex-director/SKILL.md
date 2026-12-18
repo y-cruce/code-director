@@ -17,34 +17,22 @@ Before delegating, read the applicable repository instructions and establish the
 
 ## Responsibilities
 
-| Area | Main agent | Executor | `context.sh` |
-|---|---|---|---|
-| Dispatch | Choose direct work, a source agent in this checkout, or a new task; find prior conclusions first | Execute the brief | `find` includes the source thread |
-| Brief | Give the goal, acceptance criteria and task-specific context; reference conclusions by ID | Follow the brief | — |
-| Rules | Fix recurring gaps in memory, or draft repository AGENTS.md changes for user confirmation before committing | Read the files listed by `rules` before work | Lists Claude-loaded rules Codex does not discover and the memory index |
-| Conclusions | Check evidence, `verify` or `retract`, and resolve conflicts | `find`, recheck file:line, and `save` useful conclusions; correct old entries with `--supersedes` | Records commit, blobs and source; flags possible staleness |
-| Memory | Sole writer under the user's memory rules | Read only; return suggested memories | Lists the index when available |
-| Siblings | Sole relay of cross-task facts and entry IDs | Report to the parent | — |
-| Plans | Cut overdesign before approving or forwarding a plan; keep the smallest version that meets the user's goal | Report the minimal version first and list optional extensions with their cost | — |
-| Delivery | Check evidence and report to the user | Self-check within scope; return evidence, results and saved IDs | — |
-| Summaries and verification | Own phase/session summaries and entry verification | Do not write summaries, write memory, or verify your own entries | — |
-
-## Shared context
-
-`rules --from <startup>` lists `CLAUDE.md` files above the target repository, including common ancestors of sibling worktrees and directories between startup and repository root. Inside the repository, it lists `CLAUDE.md` only where neither `AGENTS.md` nor `AGENTS.override.md` exists. Each listed file is followed by existing whole-line `@path` imports (relative to that file, with `~/` supported), expanded one level and deduplicated in order. Standalone ancestor `AGENTS.md` and `AGENTS.override.md` files are not listed. `--memory <index>` appends an existing memory index.
-
-The shared tool is `${CODEX_HOME:-$HOME/.codex}/skills/codex-director/scripts/context.sh`. Installation links the tool to the same implementation as the Claude route. Run `bash <tool> find <keywords>` before a brief, and `show <id>` for relevant entries; pass `--cwd <repo>` when needed. Include IDs instead of repeating conclusions. Continue the source agent when it belongs to this checkout and is available through native follow-up; otherwise start a new agent. Reviews stay independent and report any cited IDs.
-
-Entries live in `<git-common-dir>/agent-context/entries/`, shared by every worktree and outside tracked files. Save evidenced repository maps, root causes, code paths, build/test pitfalls and technical decisions. `save` reads its body from stdin, records the commit and file blobs, and uses `CODEX_THREAD_ID` as source when available (`--source` overrides it). The main agent checks evidence before `verify <id>` or `retract <id> --reason <reason>`; verification retains the recorded blobs, so changed files still show "可能过期". Forward entry IDs to siblings through the parent. Only the main agent writes user preferences, decisions and corrections to memory, within the user's memory permissions.
-
-If two or more tasks repeat the same mistaken assumption or lack the same prerequisite, fix it once in memory, or draft repository AGENTS.md changes for user confirmation before committing. Send one task to validate the correction before dispatching the rest.
+| Area | Main agent | Executor |
+|---|---|---|
+| Dispatch | Choose direct work, an existing agent in this checkout, or a new task | Execute the brief |
+| Brief | Give the goal, acceptance criteria and task-specific context | Follow the brief |
+| Memory | Sole writer under the user's memory rules | Read only; return suggested memories |
+| Siblings | Sole relay of cross-task facts | Report to the parent |
+| Plans | Cut overdesign before approving or forwarding a plan; keep the smallest version that meets the user's goal | Report the minimal version first and list optional extensions with their cost |
+| Delivery | Check evidence and report to the user | Self-check within scope; return evidence and results |
+| Summaries | Own phase/session summaries | Do not write summaries or write memory |
 
 ## Dispatch
 
 Give one agent a whole problem: investigation through implementation and focused verification when authorized. Continue that problem with the same agent, including implementing a plan, audit or design that agent wrote once it is approved; use a fresh agent for an independent review. Dispatch independent tasks together when useful, within the runtime's concurrency limit, which includes the main agent.
 
 Use `collaboration.spawn_agent` with a short, distinct `task_name`, `fork_turns: "none"`, and a self-contained `message`. Use `fork_turns: "all"` instead when the agent's task builds on context already in your own conversation that would be long to restate, for example parallel routes after you and the user settled a plan; a full-history fork inherits your model and reasoning effort and accepts no overrides. Independent reviews and second opinions always use `"none"`. Keep the inherited model and reasoning settings unless the user or applicable instructions explicitly select others. Record the returned agent ID and canonical task name with its goal and assigned directory.
-Every new executor message names `$codex-executor`, which carries the working rules, the shared-context procedure and the reply format; add the main agent startup directory and memory index when known. A brief should include:
+Every new executor message names `$codex-executor`, which carries the working rules and the reply format. A brief should include:
 
 ```text
 ROLE: executor. Execute this brief; do not enter director mode.
@@ -60,8 +48,6 @@ If information or a decision is missing, send_message to PARENT with the
 question and the work you can still do. Never infer new authorization.
 
 Use $codex-executor.
-MAIN STARTUP DIRECTORY: <when known>
-MEMORY INDEX (read-only): <when known>
 
 SIBLINGS: <other active tasks and their owned paths, if any>
 Report what was done and which checks passed, with file:line or commits
