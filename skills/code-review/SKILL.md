@@ -17,7 +17,7 @@ Use the requested target. When reviewing directly without a base or commit, revi
 
 ## Decide what to report
 
-- Report distinct, actionable defects introduced by the diff that materially affect correctness, performance, security, or maintainability. Verify a reachable trigger and the affected code path. Skip existing defects, intentional behavior, style nits, and speculation. Report all qualifying findings and merge duplicates.
+- Report distinct, actionable defects introduced by the diff that materially affect correctness, performance, security, or maintainability. Verify a reachable trigger and the affected code path. Skip existing defects, intentional behavior, style nits, and speculation. Report all qualifying findings. When one defect recurs, report it as a single finding that names every location: cite the first on the title line and list the rest in its paragraph. A change gets one review round, so an instance left out is not caught later.
 - Apply relevant root and scoped project instructions. Cite the smallest supporting rule location when it materially supports a finding.
 - In adversarial review, start with the supplied focus. Trace relevant failure paths such as retries, partial failures, stale data, and compatibility. Apply the same evidence threshold and include other substantiated findings.
 - Use the shortest changed line range that explains the defect. Describe the trigger, impact, and repair direction in one paragraph.
