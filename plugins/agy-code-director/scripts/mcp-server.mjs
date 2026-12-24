@@ -260,10 +260,11 @@ function resolveSessionInfo(explicitId, cwd) {
         else if (roots.some((r) => normalizedCwd.startsWith(`${r}${path.sep}`))) rank = 1;
         if (rank > 0) {
           const ts = Date.parse(data.updatedAt || "") || fs.statSync(file).mtimeMs || 0;
-          matches.push({ rank, ts, sessionId: data.conversationId, sessionCwd: data.cwd || roots[0] || "" });
+          const hasCreds = Boolean(data.lsAddress && data.csrfToken) ? 1 : 0;
+          matches.push({ rank, hasCreds, ts, sessionId: data.conversationId, sessionCwd: data.cwd || roots[0] || "" });
         }
       }
-      matches.sort((a, b) => b.rank - a.rank || b.ts - a.ts);
+      matches.sort((a, b) => b.rank - a.rank || b.hasCreds - a.hasCreds || b.ts - a.ts);
       if (matches.length > 0) {
         return { sessionId: matches[0].sessionId, sessionCwd: matches[0].sessionCwd };
       }

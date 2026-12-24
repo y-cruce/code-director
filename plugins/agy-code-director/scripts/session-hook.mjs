@@ -29,6 +29,11 @@ function atomicWriteJson(file, value) {
 }
 
 try {
+  // Never let a dispatched agy child executor overwrite the director's session registry.
+  if (process.env.CODEX_ACP_COMPANION_PATH) {
+    process.stdout.write("{}\n");
+    process.exit(0);
+  }
   const raw = fs.readFileSync(0, "utf8").trim();
   const input = raw ? JSON.parse(raw) : {};
   const conversationId = String(input.conversationId || process.env.ANTIGRAVITY_CONVERSATION_ID || "").trim();
