@@ -30,12 +30,15 @@
 # Headers: NAME (required task name), MODE (investigate|implement|review|adversarial-review|continue), EFFORT, MODEL, BASE, COMMIT (Freehand reviews), WRITE, THREAD,
 # SIBLINGS, CWD, WORKSPACE_ROOTS (JSON array of extra workspace root paths for cross-repo Codex task modes), SANDBOX (full = no sandbox, the default for every task; network = workspace-write plus network
 # access; default = the plugin's own read-only / workspace-write choice),
-# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | fhd | pi | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
+# EXECUTOR (codex | dsh | antigravity | agy | cca | freehand | fhd | pi | qoder | acp) with EXECUTOR_COMMAND, EXECUTOR_ARGS (JSON array), EXECUTOR_MODE, EXECUTOR_PERMISSIONS, EXECUTOR_EFFORT and MODEL for a
 # non-Codex agent. SWARM (yes) runs an agy /swarm coordinator for new investigate or implement tasks on antigravity/agy only. Without the header, review/adversarial-review default to freehand; other modes default to $CODEX_DIRECTOR_EXECUTOR, else codex.
 set -uo pipefail
 
 select_companion() {
   if [ -n "${CODEX_COMPANION:-}" ]; then printf '%s\n' "$CODEX_COMPANION"; return; fi
+  local sibling
+  sibling="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/codex-plugin-cc/plugins/codex/scripts/codex-companion.mjs"
+  if [ -f "$sibling" ]; then printf '%s\n' "$sibling"; return; fi
   local cc="" f marker files
   files=$(ls ~/.claude/plugins/cache/*/codex/*/scripts/codex-companion.mjs 2>/dev/null | sort -rV)
   # The newest version with the newest subcommand wins. Checking newest first
@@ -47,7 +50,7 @@ select_companion() {
   done
   cc="${cc:-$(printf '%s\n' "$files" | head -1)}"
   if [ -z "$cc" ]; then
-    echo "COMPANION_NOT_FOUND: no codex-companion.mjs under ~/.claude/plugins/cache; install the Codex plugin or set CODEX_COMPANION" >&2
+    echo "COMPANION_NOT_FOUND: no codex-companion.mjs found in sibling codex-plugin-cc or ~/.claude/plugins/cache; install the Codex plugin or set CODEX_COMPANION" >&2
     return 1
   fi
   printf '%s\n' "$cc"
@@ -84,13 +87,28 @@ executor_skill_note() {
   fi
 }
 
+director_host_name() {
+  case "${CODE_DIRECTOR_HOST:-}" in
+    agy|antigravity|Antigravity) printf '%s' "Antigravity" ;;
+    claude|claude-code|"Claude Code") printf '%s' "Claude Code" ;;
+    "")
+      case "${ANTIGRAVITY_AGENT:-}" in
+        ""|0|false) printf '%s' "Claude Code" ;;
+        *) printf '%s' "Antigravity" ;;
+      esac ;;
+    *) printf '%s' "$CODE_DIRECTOR_HOST" ;;
+  esac
+}
+
 # Minimal note prepended to investigate/implement briefs (and Freehand reviews).
 # Shared rules live once in skills/codex-executor/SKILL.md; this keeps only who
 # started the task, the skill pointer, mode-specific rules, and per-task values.
 director_note() {
+  local host
+  host=$(director_host_name)
   if [ "${1:-}" = review ]; then
     cat <<EOF
-You were started by an automated director agent (Claude Code), not a human; it reads your final message.
+You were started by an automated director agent (${host}), not a human; it reads your final message.
 Work only in the assigned CWD. This is a read-only review. Keep repository files, the Git index, and commits intact. You may run verification tests in a temporary directory.
 Other tasks currently running: ${SIBLINGS:-none known}
 
@@ -98,7 +116,7 @@ Other tasks currently running: ${SIBLINGS:-none known}
 EOF
     return
   fi
-  echo 'You were started by an automated director agent (Claude Code), not a human.'
+  printf 'You were started by an automated director agent (%s), not a human.\n' "$host"
   executor_skill_note
   if [ -n "$WORKSPACE_ROOTS" ]; then
     printf 'Work only in the assigned CWD and the additional workspace roots (%s).\n' "$WORKSPACE_ROOTS"
@@ -113,10 +131,12 @@ EOF
 # Trailing note for agy /swarm runs: /swarm must stay at byte 0 of the prompt so
 # agy expands the native swarm skill instead of falling back to ad-hoc tool calls.
 swarm_director_note() {
-  cat <<'EOF'
+  local host
+  host=$(director_host_name)
+  cat <<EOF
 
 ---- Director note ----
-You were started by an automated director agent (Claude Code), not a human. This task explicitly uses /swarm mode: act as the swarm coordinator, split the work across workers, and serve as the single interface back to the director.
+You were started by an automated director agent (${host}), not a human. This task explicitly uses /swarm mode: act as the swarm coordinator, split the work across workers, and serve as the single interface back to the director.
 EOF
   executor_skill_note
   cat <<'EOF'
@@ -203,7 +223,7 @@ do_launch() {
     echo "CWD_NOT_FOUND: $CWD does not exist; fix the CWD: header (it must be an absolute path to an existing directory)"; exit 1
   fi
   CC=$(select_companion)
-  if [ -z "$CC" ]; then echo "CODEX_FAILED: no codex-companion.mjs found under ~/.claude/plugins/cache"; exit 1; fi
+  if [ -z "$CC" ]; then echo "CODEX_FAILED: no codex-companion.mjs found; set CODEX_COMPANION or install the Codex plugin"; exit 1; fi
   printf '%s\n' "$CC" > "$WORK/companion"
   printf '%s\n' "$CWD" > "$WORK/cwd"
   printf '%s\n' "$NAME" > "$WORK/name"
@@ -336,7 +356,7 @@ PY
   fi
 
   # EXECUTOR picks which agent runs the task. `codex` (the default) keeps every
-  # existing flag; `dsh`, `antigravity` and `cca` select ACP launch presets, and `acp` is
+  # existing flag; `dsh`, `antigravity`, `cca`, `freehand`, `pi` and `qoder` select ACP launch presets, and `acp` is
   # any other ACP agent, which then needs EXECUTOR_COMMAND.
   if [ "$RESUME_ORIGINAL" = 0 ] && [ "$EXECUTOR" = codex ] && [ "${CMD[2]:-}" = task ] && grep -q 'executor-command' "$CC"; then
     # Named rather than left to the companion's default, which reads
@@ -449,6 +469,18 @@ PY
         unset CODEX_COMPANION_ACP_MODE CODEX_COMPANION_ACP_MODEL CODEX_COMPANION_ACP_EFFORT
         export PI_SKIP_VERSION_CHECK="${PI_SKIP_VERSION_CHECK:-1}"
         CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-[]}") ;;
+      qoder)
+        EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_DIRECTOR_QODER_COMMAND:-}}"
+        if [ -z "$EXECUTOR_COMMAND" ]; then
+          if [ -x "$HOME/.local/bin/qodercli" ]; then EXECUTOR_COMMAND="$HOME/.local/bin/qodercli"
+          else EXECUTOR_COMMAND=$(command -v qodercli || command -v qoder || true); fi
+        fi
+        if [ -z "$EXECUTOR_COMMAND" ]; then
+          echo "CODEX_FAILED: qodercli / qoder not found; install qodercli or set CODEX_DIRECTOR_QODER_COMMAND"; exit 1
+        fi
+        unset CODEX_COMPANION_ACP_MODE CODEX_COMPANION_ACP_MODEL
+        CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-[\"--acp\"]}")
+        EXECUTOR_PERMISSIONS="${EXECUTOR_PERMISSIONS:-allow-once}" ;;
       acp)
         EXECUTOR_COMMAND="${EXECUTOR_COMMAND:-${CODEX_COMPANION_ACP_COMMAND:-}}"
         if [ -z "$EXECUTOR_COMMAND" ]; then
@@ -459,7 +491,7 @@ PY
         # Mode ids are the agent's own, so an unknown agent gets no default.
         EXECUTOR_MODE="${EXECUTOR_MODE:-${CODEX_DIRECTOR_EXECUTOR_MODE:-}}" ;;
       *)
-        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' (alias 'fhd'), 'pi' or 'acp', got '$EXECUTOR'"; exit 1 ;;
+        echo "CODEX_FAILED: EXECUTOR must be 'codex', 'dsh', 'antigravity' (alias 'agy'), 'cca', 'freehand' (alias 'fhd'), 'pi', 'qoder' or 'acp', got '$EXECUTOR'"; exit 1 ;;
     esac
     [ -n "$EXECUTOR_MODE" ] && CMD+=(--executor-mode "$EXECUTOR_MODE")
     if [ -n "$EXECUTOR_PERMISSIONS" ]; then
@@ -477,7 +509,7 @@ PY
       # goes out as written and the driver settles it against the options it
       # actually reports.
       case "$EXECUTOR" in
-        antigravity|agy|cca|pi) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
+        antigravity|agy|cca|pi|qoder) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-}}" ;;
         *) EXECUTOR_EFFORT="${EXECUTOR_EFFORT:-${CODEX_DIRECTOR_EXECUTOR_EFFORT:-xhigh}}" ;;
       esac
       [ -n "$EXECUTOR_EFFORT" ] && CMD+=(--executor-effort "$EXECUTOR_EFFORT")
@@ -706,7 +738,7 @@ const { execFileSync } = require("node:child_process");
 const [cc, cwd, job, request, file] = process.argv.slice(2);
 const prefix = `ANSWER_FAILED job=${job} request=${request}`;
 try {
-  if (!cc) throw new Error("no codex-companion.mjs found under ~/.claude/plugins/cache");
+  if (!cc) throw new Error("no codex-companion.mjs found; set CODEX_COMPANION or install the Codex plugin");
   const run = (...args) => execFileSync(process.execPath, [cc, ...args, "--cwd", cwd],
     { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
   const pending = () => {

@@ -1,0 +1,6 @@
+{
+  "name": "code-director",
+  "displayName": "Code Director",
+  "version": "1.0.0",
+  "description": "Coordinate external coding agents (fhd, codex, qoder, pi, dsh, acp) from Antigravity with async event push."
+}

@@ -1,6 +1,6 @@
 ---
 name: code-director
-description: A way of working where another coding agent executes and Claude only directs. Load this skill for code investigation, debugging, implementation, frontend design, review or a second opinion, and whenever the user says "ask codex", "let codex look", "use codex", or names another executor such as dsh, Antigravity (agy), freehand (fhd) or pi. Each task goes to one executor end to end: non-frontend tasks (unknown causes, backend feature builds and refactors, simple clear tasks) are balanced across Freehand, Antigravity (agy) and Pi (pi) by recent dispatch counts, and all frontend work and mixed frontend/backend changes go to agy or pi, balanced evenly (each uses its own configured model, with separate quota pools). A plan round goes to Freehand and agy/pi in parallel when two or more workable approaches exist or a wrong choice would be costly to redo; otherwise one executor plans and builds. Follow the process to dispatch the work; Claude only writes the brief, judges the result, and makes the calls.
+description: A way of working where another coding agent executes and the director (main agent) only directs. Load this skill for code investigation, debugging, implementation, frontend design, review or a second opinion, and whenever the user says "ask codex", "let codex look", "use codex", or names another executor such as dsh, Antigravity (agy), freehand (fhd), qoder, or pi. Each task goes to one executor end to end: non-frontend tasks (unknown causes, backend feature builds and refactors, simple clear tasks) are balanced across Freehand, Antigravity (agy) and Pi (pi) by recent dispatch counts, and all frontend work and mixed frontend/backend changes go to agy or pi, balanced evenly (each uses its own configured model, with separate quota pools). A plan round goes to Freehand and agy/pi in parallel when two or more workable approaches exist or a wrong choice would be costly to redo; otherwise one executor plans and builds. Follow the process to dispatch the work; the director only writes the brief, judges the result, and makes the calls.
 ---
 
 # Code director mode
@@ -22,7 +22,7 @@ Simple non-frontend tasks are faster done yourself: about three tool calls with 
 
 ## Dispatching
 
-Dispatch with `mcp__codex__dispatch`; several dispatches go in one message as separate calls. It returns `STATUS: started`, `JOB:`, `NAME:`, `THREAD:` and sometimes `NOTE:`. `STATUS: failed` without a job id (or a script error like `NAME_REQUIRED`) means the call was wrong: fix and retry. `STATUS: failed` with a job id means the task ran and failed: read the reason before retrying so you do not duplicate work. Keep each job id with its repo and thread. Use the other `mcp__codex__*` tools (`message`, `answer`, `result`, `status`, `tasks`, `cancel`) for the rest of a job's life; if they are missing, read `references/cli.md`.
+Dispatch with the director `dispatch` MCP tool (exposed by your host's director MCP server, e.g. `code-director` or `codex`); several dispatches go in one message as separate calls. It returns `STATUS: started`, `JOB:`, `NAME:`, `THREAD:` and sometimes `NOTE:`. `STATUS: failed` without a job id (or a script error like `NAME_REQUIRED`) means the call was wrong: fix and retry. `STATUS: failed` with a job id means the task ran and failed: read the reason before retrying so you do not duplicate work. Keep each job id with its repo and thread. Use the other director MCP tools (`message`, `answer`, `result`, `status`, `tasks`, `cancel`) for the rest of a job's life; if they are missing, read `references/cli.md`.
 
 Fill `mode`, `name`, `cwd` and `brief` every time (`continue` may omit `cwd`), and other fields only when needed:
 
@@ -41,10 +41,10 @@ Fill `mode`, `name`, `cwd` and `brief` every time (`continue` may omit `cwd`), a
 
 **Executor routing.** Give each task to one executor end to end, chosen by where its difficulty lies; an explicit user choice takes precedence. Codex is dispatched only when the user asks for it.
 
-- **Non-frontend work → balanced across Freehand (`executor: "freehand"`, alias `"fhd"`), Antigravity (`executor: "agy"`, alias `"antigravity"`) and Pi (`executor: "pi"`)**: bugs, production issues, cross-app root causes, attributing a write/side effect, and how backend code works, with locating, planning and fixing on one thread; backend feature builds and refactors; and simple, clear tasks where what to do is settled, the change is small and the result is directly verifiable (asset YAML, small tool/interface edits, targeted checks where the brief names the run id, time window, trace or app). All three handle backend work well, and balancing uses all three quota pools: before the session's first dispatch, count the last 100 threads per executor with the command below (`antigravity` is agy) and send the task to the one with the fewest, then rotate within the session. It prints only the counts; listing the same threads through `mcp__codex__tasks` costs about 10k tokens.
+- **Non-frontend work → balanced across Freehand (`executor: "freehand"`, alias `"fhd"`), Antigravity (`executor: "agy"`, alias `"antigravity"`) and Pi (`executor: "pi"`)** (with `executor: "qoder"` available whenever requested or routed to Qoder): bugs, production issues, cross-app root causes, attributing a write/side effect, and how backend code works, with locating, planning and fixing on one thread; backend feature builds and refactors; and simple, clear tasks where what to do is settled, the change is small and the result is directly verifiable (asset YAML, small tool/interface edits, targeted checks where the brief names the run id, time window, trace or app). All three handle backend work well, and balancing uses all three quota pools: before the session's first dispatch, count the last 100 threads per executor with the command below (`antigravity` is agy) and send the task to the one with the fewest, then rotate within the session. It prints only the counts; listing the same threads through the `tasks` tool costs about 10k tokens.
 
   ```bash
-  node "$(ls -d ~/.claude/plugins/cache/y-cruce-codex/codex/*/ | sort -V | tail -1)scripts/codex-companion.mjs" tasks --all --limit 100 | grep -oE ' · (freehand|antigravity|pi) · ' | sort | uniq -c
+  node "$(bash <code-director-skill-dir>/scripts/dispatch.sh companion)" tasks --all --limit 100 | grep -oE ' · (freehand|antigravity|pi|qoder) · ' | sort | uniq -c
   ```
 
   Simple tasks skip the plan round whichever executor runs them. Always set `executor` explicitly. Keep Freehand's configured `high` effort and never pass `executor_effort: "max"` (user rule: "禁止使用max档").
@@ -70,9 +70,9 @@ A thread retains everything the executor read and concluded, so follow-ups on th
 
 Rules for `continue`:
 
-- Before any `investigate` or `implement`, search existing threads with `mcp__codex__tasks` (`query` from keywords; add `all: true` and optionally `days` when the problem predates this session). If a thread already worked on the needed code or conclusions, `continue` it (picking the one most directly built on).
+- Before any `investigate` or `implement`, search existing threads with the `tasks` tool (`query` from keywords; add `all: true` and optionally `days` when the problem predates this session). If a thread already worked on the needed code or conclusions, `continue` it (picking the one most directly built on).
 - Check every fresh brief before sending: if it tells the executor to read an earlier thread's report/plan or retells background a thread already worked out, `continue` that thread instead (except the other executor's plan when both sides plan, parallel branches building on a finished thread, and a thread `continue` failed to restore).
-- `continue` starts a new turn once the job finishes; while the thread is still running, use `mcp__codex__message` (`delivery: "queue"` for a next-turn step, or see "Steering a running job").
+- `continue` starts a new turn once the job finishes; while the thread is still running, use the `message` tool (`delivery: "queue"` for a next-turn step, or see "Steering a running job").
 - `continue` runs in the source thread's `cwd` (looked up automatically for this session's threads, same for `message`/`answer`/`result`/`status`/`cancel`; pass the original `cwd` for another session's thread). To write in a worktree, name its absolute path in the brief.
 - State what changed since last time and what to do next in the `continue` brief.
 - To compact a long idle Codex thread before its next `continue`, see `references/executors.md` (Codex-only).
@@ -80,21 +80,21 @@ Rules for `continue`:
 
 ### Reviews
 
-- **Freehand default (`review` / `adversarial-review`)**: uses `code-review`; set `base` for committed branch changes, `commit` for one commit, or omit both for working-tree changes. Pass focus text as `brief` for `adversarial-review` (a short placeholder for `review`). Returns a job id at dispatch; read the Markdown report with `mcp__codex__result`.
+- **Freehand default (`review` / `adversarial-review`)**: uses `code-review`; set `base` for committed branch changes, `commit` for one commit, or omit both for working-tree changes. Pass focus text as `brief` for `adversarial-review` (a short placeholder for `review`). Returns a job id at dispatch; read the Markdown report with the `result` tool.
 - **Codex native (`executor: "codex"`)**: commit to a branch and set `base` so only the committed diff is reviewed; without `base`, untracked files are inlined and >3 untracked files triggers a review-task fallback that writes to the path in `NOTE:` (brief must list changed files). Native Codex reviews start detached (`JOB:` empty; completion event carries the job id), whereas the fallback returns `JOB:` at once.
 - **agy / pi review**: `mode: "investigate"` with a read-only review brief naming the branch, base and commits. The brief asks for defects with `file:line` and a reachable trigger, every location of a defect that recurs (there is one review round, so a missed instance stays missed), and for style and naming issues only as `Nit`, at most five: uncapped nits turn into fix commits and extra review rounds.
-- **Thread handling**: a review keeps its own thread (shown in `mcp__codex__result`'s footer). `continue` the review thread to ask for missing evidence/reproduction written to a file; send accepted fixes to the implementation thread so the review stays independent.
+- **Thread handling**: a review keeps its own thread (shown in the `result` tool's footer). `continue` the review thread to ask for missing evidence/reproduction written to a file; send accepted fixes to the implementation thread so the review stays independent.
 
 ## While jobs run
 
-Nothing waits on a job, and slowness is no reason to re-dispatch. The plugin pushes events as `<channel source="plugin:codex:director" event="..." job="...">` during a turn or waking an idle session, and falls back to Monitor watches automatically (never arm another Monitor). Ignore duplicate event ids replayed after recovery. Refer to tasks by `name` when talking to the user.
+Nothing waits on a job, and slowness is no reason to re-dispatch. The director plugin/bridge pushes job events directly into your session during a turn or waking an idle session (as host channel messages or `[code-director]` system notifications); never poll in a loop or arm a manual Monitor. Ignore duplicate event ids replayed after recovery. Refer to tasks by `name` when talking to the user.
 
-| `event` | What to do |
+| Event | What to do |
 |---|---|
-| `job_completed` | Carries the final reply; `mcp__codex__result` returns full output (including review conclusions and thread id). Judge it (see "Judging results"). |
-| `job_failed` | Report the reason and key log lines to the user. Do not take over and redo the task yourself. Cancelling sends no event: the cancel call's own result reports it. |
-| `question_opened` | Answer it (see "Answering questions"). The job waits. |
-| `director_notified` | Mid-run note: clear the blocker, make the decision, relay to another task, or start unblocked parallel work. With `pending_request=<n>`, answer that question first. If it reports a major direction change sent by the user via the tasks pane, judge against the new direction instead of steering back. |
+| `job_completed` / `DONE` | Carries or signals the final reply; the `result` tool returns full output (including review conclusions and thread id). Judge it (see "Judging results"). |
+| `job_failed` / `FAILED` | Report the reason and key log lines to the user. Do not take over and redo the task yourself. Cancelling sends no event: the cancel call's own result reports it. |
+| `question_opened` / `QUESTION` | Answer it (see "Answering questions"). The job waits. |
+| `director_notified` / `NOTIFIED` | Mid-run note: clear the blocker, make the decision, relay to another task, or start unblocked parallel work. With `pending_request=<n>`, answer that question first. If it reports a major direction change sent by the user, judge against the new direction instead of steering back. |
 
 A subagent's job reports to that subagent; if host delivery fails (e.g. the subagent stopped), the event comes to you naming the subagent—handle or relay it.
 
@@ -106,11 +106,11 @@ Corrections to running work default to `steer` in the same job, thread and turn 
 
 | Intent | Call |
 |---|---|
-| A correction the running task should use without stopping | `mcp__codex__message`, omit `delivery` or set `delivery: "steer"` |
+| A correction the running task should use without stopping | `message` tool, omit `delivery` or set `delivery: "steer"` |
 | An instruction intended for the next turn, once the current one ends | `delivery: "queue"` |
 | Stop the current approach now | `delivery: "interrupt"`: cancels the turn and continues the same job and thread with the new instruction. Partial file changes stay, so report them |
-| Drop queued instructions that are now stale | `mcp__codex__cancel` with `queued: true` clears the job's queued messages and leaves the running turn alone; an ACP `queuedJobId` passed as `job` drops only that one |
-| End the job | `mcp__codex__cancel`; TaskStop cannot stop a Codex job |
+| Drop queued instructions that are now stale | `cancel` tool with `queued: true` clears the job's queued messages and leaves the running turn alone; an ACP `queuedJobId` passed as `job` drops only that one |
+| End the job | `cancel` tool; host subagent-stop tools cannot stop an external job |
 | A new round after the job finished | Dispatch `continue` |
 
 `MESSAGED` confirms submission, not model execution. If steering is unsupported or returns `TURN_NOT_ACTIVE`/`promptRequired`, pick `queue`, `interrupt`, or `continue` by intent—do not auto-resend as `queue`. Pending questions refuse `steer` but allow `queue`. A failed `interrupt` may already have cancelled the turn: check status before resending. For executor-specific steering, queue and interrupt behavior (agy background-command waits, Freehand interrupt-and-replan, DSH/ACP details), see `references/executors.md`.
@@ -119,7 +119,7 @@ Corrections to running work default to `steer` in the same job, thread and turn 
 
 A question event carries `request=<id> ids=<id>,...` and every question with options and consequences. Answer from established facts; ask the user only for a missing choice or authorization, and never read permission into a factual answer. If context is insufficient, answer in free text naming exactly what the executor must add so it asks again; never guess or forward a half-understood choice to the user.
 
-Call `mcp__codex__answer` with the job, request id, and `answers` keyed by the exact event ids: `{"<id>": {"answers": ["<option label or free text>", "user_note: <note>"]}}`. Put the chosen option label first, verbatim, and add `user_note:` whenever the executor needs rationale, scope/conditions, or next checks. For agy's `qN`/`qN_other` pairing, see `references/executors.md`. A permission question (`ids=optionId`) takes one option; send any note with `mcp__codex__message` right after `ANSWERED`. Missing or unknown keys reject the whole request—never invent keys or probe with placeholders. On `ANSWER_FAILED`, fix validation errors and retry; on `still pending after answer`, check `status` and resend only if still listed. Questions time out after 10 minutes and interrupt the turn—report that instead of guessing. A prose question that ended a turn is answered with `continue`.
+Call the `answer` tool with the job, request id, and `answers` keyed by the exact event ids: `{"<id>": {"answers": ["<option label or free text>", "user_note: <note>"]}}`. Put the chosen option label first, verbatim, and add `user_note:` whenever the executor needs rationale, scope/conditions, or next checks. For agy's `qN`/`qN_other` pairing, see `references/executors.md`. A permission question (`ids=optionId`) takes one option; send any note with `message` right after `ANSWERED`. Missing or unknown keys reject the whole request—never invent keys or probe with placeholders. On `ANSWER_FAILED`, fix validation errors and retry; on `still pending after answer`, check `status` and resend only if still listed. Questions time out after 10 minutes and interrupt the turn—report that instead of guessing. A prose question that ended a turn is answered with `continue`.
 
 ## Brief template
 
@@ -149,7 +149,7 @@ path/to/b.py  -- 可疑
 
 ## Standard pipeline (code changes)
 
-1. Search existing threads with `mcp__codex__tasks`, then pick the executor ("Executor routing") and `continue` an existing thread when one fits ("Thread continuity"). If requirements are ambiguous, ask the user first instead of letting an executor guess.
+1. Search existing threads with the `tasks` tool, then pick the executor ("Executor routing") and `continue` an existing thread when one fits ("Thread continuity"). If requirements are ambiguous, ask the user first instead of letting an executor guess.
 2. **Simple tasks skip the plan**: send one `implement` (`write: true`) end to end to the executor "Executor routing" picks when all four hold: (a) what to build is settled by user words, an approved design/mockup (e.g. Stitch draft), or an earlier decision with no open trade-off; (b) single repo, adding to existing structure (page, component, read-only interface, field, config/asset entry) with no new module or architecture choice; (c) no change to shared interfaces, schemas, live default paths, production writes, money flows or migrations; (d) directly verifiable (page renders real data, named tests pass). Brief must list allowed files/modules, acceptance checks and a do-not-build list. If any condition fails or the executor reports an open choice, run the plan round below.
    **Otherwise plan, then build, on one thread**: first round is `investigate` asking for a minimal plan only without editing files (`codex-executor` sets the plan format). When the approach is already clear, send it to the one executor "Executor routing" picks. When two or more workable approaches exist or a wrong choice would be costly to redo (including when a single plan reports an open choice), send the same plan brief to Freehand and `agy`/`pi` (balanced) in parallel, telling each not to read the other's plan file, and compare the two. Judge with "Judging plans and designs" (confirm with the user if trimming changes what they asked for), and build on the planning thread you chose—naming any parts taken from the other plan. Frontend builds stay on the `agy`/`pi` thread, which takes over any parts chosen from the Freehand plan. Second round `continue`s that thread with `write: true`, approved scope, acceptance checks and an explicit "do not build" list (already-approved plans go straight here). When an approved plan splits into independent changes, `continue` that thread for one route if useful and dispatch fresh worktree tasks citing `file:line` and the plan's conclusions for the rest.
 3. Decide whether a review earns its cost; if so, dispatch it to the other executor (see "Executor routing" and "Reviews") with the change's intent and your main concerns as focus. If skipped, tell the user in one line why.
@@ -204,7 +204,7 @@ Reviewer severity is input, not the decision: reject a "high" with no reachable 
 
 ## Reference files
 
-- `references/executors.md`: Codex (`effort`, Ultra, `compact`), Freehand (`fhd`), Antigravity (`agy`, swarm, `qN_other`), Pi (`pi`), `dsh`, and ACP steering/limits.
+- `references/executors.md`: Codex (`effort`, Ultra, `compact`), Freehand (`fhd`), Antigravity (`agy`, swarm, `qN_other`), Pi (`pi`), Qoder (`qoder`), `dsh`, and ACP steering/limits.
 - `references/worktrees.md`: creating and removing worktrees for parallel writers.
 - `references/stalled-problems.md`: stalled investigations (relax, fan out, dead-end list, ratchet, consolidate).
-- `references/cli.md`: Bash forms when `mcp__codex__*` tools are missing, headless event streams, and tasks pane cleanup.
+- `references/cli.md`: Bash forms when director MCP tools are missing, headless event streams, and tasks pane cleanup.

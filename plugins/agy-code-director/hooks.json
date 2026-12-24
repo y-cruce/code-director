@@ -1,0 +1,23 @@
+{
+  "code-director": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "exec node ./scripts/session-hook.mjs",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*mcp.*|.*code-director.*|.*dispatch.*|.*message.*|.*answer.*|.*result.*|.*status.*|.*tasks.*|.*cancel.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "exec node ./scripts/session-hook.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
