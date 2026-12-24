@@ -87,7 +87,7 @@ Rules for `continue`:
 
 ## While jobs run
 
-Nothing waits on a job, and slowness is no reason to re-dispatch. The director plugin/bridge pushes job events directly into your session during a turn or waking an idle session (as host channel messages or `[code-director]` system notifications); never poll in a loop or arm a manual Monitor. Ignore duplicate event ids replayed after recovery. Refer to tasks by `name` when talking to the user.
+Nothing waits on a job, and slowness is no reason to re-dispatch. The director plugin/bridge pushes job events directly into your session during a turn or waking an idle session (as host channel messages or `[code-director]` system notifications); never poll in a loop or arm a manual Monitor. If `dispatch` outputs `BRIDGE_AUTH_REQUIRED`, run the printed `register-session.mjs` command once via your shell tool right away so async push activates for the rest of the session (including any events already buffered). Ignore duplicate event ids replayed after recovery. Refer to tasks by `name` when talking to the user.
 
 | Event | What to do |
 |---|---|

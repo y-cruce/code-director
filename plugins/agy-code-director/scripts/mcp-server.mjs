@@ -18,6 +18,7 @@ const COMPANION_PATH = process.env.CODEX_COMPANION
 const DISPATCH_PATH = process.env.CODE_DIRECTOR_DISPATCH
   || path.join(WORKSPACE_ROOT, "code-director", "skills", "code-director", "scripts", "dispatch.sh");
 const BRIDGE_PATH = path.join(__dirname, "event-bridge.mjs");
+const REGISTER_PATH = path.join(__dirname, "register-session.mjs");
 
 const SERVER_INFO = { name: "code-director", version: "1.0.0" };
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
@@ -452,13 +453,34 @@ function isPidAlive(pid) {
   }
 }
 
+function hasSessionCredentials(sessionId) {
+  const session = readJson(path.join(DATA_DIR, "sessions", `${safeSessionName(sessionId)}.json`));
+  if (session?.lsAddress && session?.csrfToken) return true;
+  const active = readJson(path.join(DATA_DIR, "active-session.json"));
+  if (active?.conversationId === sessionId && active?.lsAddress && active?.csrfToken) return true;
+  if (process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN) return true;
+  return false;
+}
+
+function appendBridgeAuthNotice(textOutput, sessionId) {
+  if (hasSessionCredentials(sessionId)) return textOutput;
+  const note = `BRIDGE_AUTH_REQUIRED: Run \`node ${REGISTER_PATH}\` once via your shell tool to enable real-time async event push for this session.`;
+  return `${textOutput}\n${note}`;
+}
+
 function ensureEventBridge(cwd, sessionId) {
+  let logFd = null;
   try {
     const resolvedCwd = path.resolve(cwd);
     const key = createHash("sha256").update(`${sessionId}\0${resolvedCwd}`).digest("hex").slice(0, 24);
-    const pidFile = path.join(DATA_DIR, "bridges", `${key}.pid`);
+    const bridgesDir = path.join(DATA_DIR, "bridges");
+    const pidFile = path.join(bridgesDir, `${key}.pid`);
     const existing = readJson(pidFile);
     if (existing && isPidAlive(existing.pid)) return;
+
+    fs.mkdirSync(bridgesDir, { recursive: true });
+    const logFile = path.join(bridgesDir, `${key}.log`);
+    logFd = fs.openSync(logFile, "a", 0o600);
 
     const child = spawn(
       process.execPath,
@@ -467,13 +489,17 @@ function ensureEventBridge(cwd, sessionId) {
         cwd: resolvedCwd,
         env: childEnv(sessionId),
         detached: true,
-        stdio: "ignore",
+        stdio: ["ignore", logFd, logFd],
         windowsHide: true,
       }
     );
     child.unref();
   } catch (error) {
     process.stderr.write(`[code-director] failed to start event bridge: ${error.message}\n`);
+  } finally {
+    if (logFd !== null) {
+      try { fs.closeSync(logFd); } catch {}
+    }
   }
 }
 
@@ -551,6 +577,7 @@ async function handleToolCall(name, rawInput) {
         recordSessionMapping(sessionId, { jobId: parsed.jobId, threadId: parsed.threadId, cwd: picked.cwd });
         if (parsed.status === "started") {
           ensureEventBridge(picked.cwd, sessionId);
+          res.text = appendBridgeAuthNotice(res.text, sessionId);
         }
       }
       return res;
@@ -578,6 +605,7 @@ async function handleToolCall(name, rawInput) {
           if (queuedMatch) {
             recordSessionMapping(sessionId, { jobId: queuedMatch[1], cwd: picked.cwd });
             ensureEventBridge(picked.cwd, sessionId);
+            res.text = appendBridgeAuthNotice(res.text, sessionId);
           }
         }
         return res;

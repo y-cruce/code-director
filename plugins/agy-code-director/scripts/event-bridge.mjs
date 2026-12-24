@@ -251,7 +251,37 @@ async function main() {
   );
 
   const delivered = new Set();
+  const pendingAuth = new Map();
   let queue = Promise.resolve();
+
+  const deliverItem = async ({ eventId, cleanLine, refs }, creds) => {
+    if (delivered.has(eventId)) {
+      pendingAuth.delete(eventId);
+      return;
+    }
+    try {
+      await sendAgentMessage(sessionId, `[code-director] ${cleanLine}`, creds);
+      delivered.add(eventId);
+      pendingAuth.delete(eventId);
+      process.stderr.write(`[code-director] ${new Date().toISOString()} pushed ${cleanLine.slice(0, 140)}\n`);
+      await commitReceipt(sessionId, refs);
+    } catch (error) {
+      process.stderr.write(`[code-director] ${new Date().toISOString()} send-message failed: ${error.message}\n`);
+    }
+  };
+
+  const flushPendingAuth = async () => {
+    if (pendingAuth.size === 0) return;
+    const creds = readSessionCredentials(sessionId);
+    if (!creds) return;
+    for (const item of [...pendingAuth.values()]) {
+      await deliverItem(item, creds);
+    }
+  };
+
+  process.on("SIGUSR1", () => {
+    queue = queue.then(() => flushPendingAuth());
+  });
 
   const handleLine = async (rawLine) => {
     const line = rawLine.trim();
@@ -261,20 +291,20 @@ async function main() {
     const eventId = refs.map(decodeEventId).find(Boolean) || line;
     if (delivered.has(eventId)) return;
 
+    const cleanLine = line.replace(STRIP_DELIVERY_TAG_RE, "").trim();
+    const item = { eventId, cleanLine, refs };
+
     const creds = readSessionCredentials(sessionId);
     if (!creds) {
-      process.stderr.write(`[code-director] missing lsAddress/csrfToken for session ${sessionId}; skipping push\n`);
+      if (!pendingAuth.has(eventId)) {
+        pendingAuth.set(eventId, item);
+        process.stderr.write(`[code-director] ${new Date().toISOString()} missing lsAddress/csrfToken for session ${sessionId}; buffered ${eventId}\n`);
+      }
       return;
     }
 
-    const cleanLine = line.replace(STRIP_DELIVERY_TAG_RE, "").trim();
-    try {
-      await sendAgentMessage(sessionId, `[code-director] ${cleanLine}`, creds);
-      delivered.add(eventId);
-      await commitReceipt(sessionId, refs);
-    } catch (error) {
-      process.stderr.write(`[code-director] send-message failed: ${error.message}\n`);
-    }
+    await flushPendingAuth();
+    await deliverItem(item, creds);
   };
 
   const rl = readline.createInterface({ input: eventsChild.stdout, crlfDelay: Infinity });
