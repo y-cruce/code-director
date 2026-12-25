@@ -235,11 +235,107 @@ function dispatchInput(input) {
   return `${lines.join("\n")}\n\n${brief.endsWith("\n") ? brief : `${brief}\n`}`;
 }
 
-function resolveSessionInfo(explicitId, cwd) {
+const AGY_DAEMON_DIR = process.env.CODE_DIRECTOR_AGY_DAEMON_DIR
+  || path.join(os.homedir(), ".gemini", "antigravity-cli", "daemon");
+const AGY_CONVERSATIONS_DIR = process.env.CODE_DIRECTOR_AGY_CONVERSATIONS_DIR
+  || path.join(os.homedir(), ".gemini", "antigravity-cli", "conversations");
+const ACTIVE_SESSION_RECENT_MS = 30_000;
+
+function conversationExistsOnDisk(conversationId) {
+  if (!conversationId || !fs.existsSync(AGY_CONVERSATIONS_DIR)) return true;
+  try {
+    const entries = fs.readdirSync(AGY_CONVERSATIONS_DIR);
+    if (!entries.some((name) => name.endsWith(".db"))) return true;
+    return fs.existsSync(path.join(AGY_CONVERSATIONS_DIR, `${conversationId}.db`));
+  } catch {
+    return true;
+  }
+}
+
+function isOverlyBroadRoot(rootPath) {
+  const resolved = path.resolve(rootPath);
+  const home = path.resolve(os.homedir());
+  return resolved === home || resolved === path.parse(resolved).root;
+}
+
+function extractMetaConversationId(rpcMeta) {
+  if (!rpcMeta || typeof rpcMeta !== "object") return "";
+  return text(
+    rpcMeta["antigravity.google/conversation_id"]
+    || rpcMeta["antigravity.google/root_conversation_id"]
+  ).trim();
+}
+
+function extractMetaWorkspaceCwd(rpcMeta) {
+  if (!rpcMeta || typeof rpcMeta !== "object") return "";
+  const paths = rpcMeta["antigravity.google/workspace_paths"];
+  if (Array.isArray(paths)) {
+    const first = paths.find((p) => typeof p === "string" && p.trim());
+    if (first) return first.trim();
+  }
+  return "";
+}
+
+function discoverDaemonCredentials() {
+  const results = [];
+  let entries;
+  try {
+    entries = fs.readdirSync(AGY_DAEMON_DIR);
+  } catch {
+    return results;
+  }
+  const candidates = [];
+  for (const name of entries) {
+    if (!name.endsWith(".json")) continue;
+    let priority = 0;
+    if (name.startsWith("hub_")) priority = 3;
+    else if (name === "cli-server.json") priority = 2;
+    else if (name.startsWith("cli_")) priority = 1;
+    else continue;
+    const file = path.join(AGY_DAEMON_DIR, name);
+    const data = readJson(file);
+    if (!data || typeof data.csrfToken !== "string" || !data.csrfToken.trim()) continue;
+    if (!isPidAlive(Number(data.pid))) continue;
+    const port = Number(data.httpPort || data.port || 0);
+    const httpsPort = Number(data.httpsPort || 0);
+    let lsAddress = "";
+    if (Number.isSafeInteger(port) && port > 0) lsAddress = `localhost:${port}`;
+    else if (Number.isSafeInteger(httpsPort) && httpsPort > 0) lsAddress = `https://localhost:${httpsPort}`;
+    if (!lsAddress) continue;
+    let mtimeMs = 0;
+    try { mtimeMs = fs.statSync(file).mtimeMs; } catch {}
+    candidates.push({ priority, mtimeMs, lsAddress, csrfToken: data.csrfToken.trim() });
+  }
+  candidates.sort((a, b) => b.priority - a.priority || b.mtimeMs - a.mtimeMs);
+  const seen = new Set();
+  for (const item of candidates) {
+    const key = `${item.lsAddress}\0${item.csrfToken}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push({ lsAddress: item.lsAddress, csrfToken: item.csrfToken });
+  }
+  return results;
+}
+
+function resolveSessionInfo(explicitId, cwd, rpcMeta = null) {
   const explicit = text(explicitId).trim();
   if (explicit) {
     const saved = readJson(path.join(DATA_DIR, "sessions", `${safeSessionName(explicit)}.json`));
-    return { sessionId: explicit, sessionCwd: saved?.cwd || "" };
+    return { sessionId: explicit, sessionCwd: saved?.cwd || extractMetaWorkspaceCwd(rpcMeta) || "" };
+  }
+
+  const metaId = extractMetaConversationId(rpcMeta);
+  if (metaId) {
+    const saved = readJson(path.join(DATA_DIR, "sessions", `${safeSessionName(metaId)}.json`));
+    return { sessionId: metaId, sessionCwd: saved?.cwd || extractMetaWorkspaceCwd(rpcMeta) || "" };
+  }
+
+  const active = readJson(path.join(DATA_DIR, "active-session.json"));
+  const activeValid = Boolean(active?.conversationId && conversationExistsOnDisk(active.conversationId));
+  const activeTs = activeValid ? (Date.parse(active.updatedAt || "") || 0) : 0;
+  // PreToolUse writes active-session.json right before tools/call; trust a fresh active session even for cross-repo dispatches.
+  if (activeValid && activeTs > 0 && Date.now() - activeTs <= ACTIVE_SESSION_RECENT_MS) {
+    return { sessionId: active.conversationId, sessionCwd: active.cwd || "" };
   }
 
   const normalizedCwd = text(cwd).trim() ? path.resolve(text(cwd).trim()) : "";
@@ -251,13 +347,13 @@ function resolveSessionInfo(explicitId, cwd) {
       for (const name of files) {
         const file = path.join(sessionsDir, name);
         const data = readJson(file);
-        if (!data?.conversationId) continue;
+        if (!data?.conversationId || !conversationExistsOnDisk(data.conversationId)) continue;
         const roots = [data.cwd, ...(Array.isArray(data.workspacePaths) ? data.workspacePaths : [])]
           .filter((p) => typeof p === "string" && p.trim())
           .map((p) => path.resolve(p));
         let rank = 0;
         if (roots.includes(normalizedCwd)) rank = 2;
-        else if (roots.some((r) => normalizedCwd.startsWith(`${r}${path.sep}`))) rank = 1;
+        else if (roots.some((r) => !isOverlyBroadRoot(r) && normalizedCwd.startsWith(`${r}${path.sep}`))) rank = 1;
         if (rank > 0) {
           const ts = Date.parse(data.updatedAt || "") || fs.statSync(file).mtimeMs || 0;
           const hasCreds = Boolean(data.lsAddress && data.csrfToken) ? 1 : 0;
@@ -273,8 +369,7 @@ function resolveSessionInfo(explicitId, cwd) {
     }
   }
 
-  const active = readJson(path.join(DATA_DIR, "active-session.json"));
-  if (active?.conversationId) {
+  if (activeValid) {
     return { sessionId: active.conversationId, sessionCwd: active.cwd || "" };
   }
 
@@ -473,6 +568,7 @@ function hasSessionCredentials(sessionId) {
   const active = readJson(path.join(DATA_DIR, "active-session.json"));
   if (active?.conversationId === sessionId && active?.lsAddress && active?.csrfToken) return true;
   if (process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN) return true;
+  if (discoverDaemonCredentials().length > 0) return true;
   return false;
 }
 
@@ -558,11 +654,11 @@ function parseDispatchOutput(output) {
   return { status, jobId, threadId };
 }
 
-async function handleToolCall(name, rawInput) {
+async function handleToolCall(name, rawInput, rpcMeta = null) {
   const input = rawInput && typeof rawInput === "object" ? rawInput : {};
   const cwd = text(input.cwd).trim();
   const job = text(input.job).trim();
-  const { sessionId, sessionCwd } = resolveSessionInfo(input.conversation_id, cwd);
+  const { sessionId, sessionCwd } = resolveSessionInfo(input.conversation_id, cwd, rpcMeta);
 
   switch (name) {
     case "dispatch": {
@@ -794,7 +890,7 @@ async function handleRpcMessage(msg) {
           sendError(id, -32602, "Missing tool name");
           return;
         }
-        const outcome = await handleToolCall(toolName, params?.arguments);
+        const outcome = await handleToolCall(toolName, params?.arguments, params?._meta);
         if (outcome.error) {
           sendResult(id, {
             content: [{ type: "text", text: outcome.error }],

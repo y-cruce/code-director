@@ -17,6 +17,8 @@ const COMPANION_PATH = process.env.CODEX_COMPANION
 const INGRESS_PATH = path.join(path.dirname(COMPANION_PATH), "director-ingress.mjs");
 const AGENTAPI_PATH = process.env.CODE_DIRECTOR_AGENTAPI
   || path.join(os.homedir(), ".gemini", "antigravity-cli", "bin", "agentapi");
+const AGY_DAEMON_DIR = process.env.CODE_DIRECTOR_AGY_DAEMON_DIR
+  || path.join(os.homedir(), ".gemini", "antigravity-cli", "daemon");
 
 const EVENT_LINE_RE = /^(DONE|FAILED|CANCELLED|QUESTION|QUESTION_PENDING|NOTIFIED)(?:\s|$)/;
 const DELIVERY_TAG_RE = /\[codex-delivery=([A-Za-z0-9_-]+)\]/g;
@@ -87,23 +89,73 @@ function releasePidFile(pidFile) {
   }
 }
 
-function readSessionCredentials(sessionId) {
+function discoverDaemonCredentials() {
+  const results = [];
+  let entries;
+  try {
+    entries = fs.readdirSync(AGY_DAEMON_DIR);
+  } catch {
+    return results;
+  }
+  const candidates = [];
+  for (const name of entries) {
+    if (!name.endsWith(".json")) continue;
+    let priority = 0;
+    if (name.startsWith("hub_")) priority = 3;
+    else if (name === "cli-server.json") priority = 2;
+    else if (name.startsWith("cli_")) priority = 1;
+    else continue;
+    const file = path.join(AGY_DAEMON_DIR, name);
+    const data = readJson(file);
+    if (!data || typeof data.csrfToken !== "string" || !data.csrfToken.trim()) continue;
+    if (!isPidAlive(Number(data.pid))) continue;
+    const port = Number(data.httpPort || data.port || 0);
+    const httpsPort = Number(data.httpsPort || 0);
+    let lsAddress = "";
+    if (Number.isSafeInteger(port) && port > 0) lsAddress = `localhost:${port}`;
+    else if (Number.isSafeInteger(httpsPort) && httpsPort > 0) lsAddress = `https://localhost:${httpsPort}`;
+    if (!lsAddress) continue;
+    let mtimeMs = 0;
+    try { mtimeMs = fs.statSync(file).mtimeMs; } catch {}
+    candidates.push({ priority, mtimeMs, lsAddress, csrfToken: data.csrfToken.trim(), source: name });
+  }
+  candidates.sort((a, b) => b.priority - a.priority || b.mtimeMs - a.mtimeMs);
+  for (const item of candidates) {
+    results.push({ lsAddress: item.lsAddress, csrfToken: item.csrfToken, source: item.source });
+  }
+  return results;
+}
+
+function resolveCredentialCandidates(sessionId) {
+  const raw = [];
   const sessionFile = path.join(DATA_DIR, "sessions", `${safeSessionName(sessionId)}.json`);
   const session = readJson(sessionFile);
   if (session?.lsAddress && session?.csrfToken) {
-    return { lsAddress: session.lsAddress, csrfToken: session.csrfToken };
+    raw.push({ lsAddress: session.lsAddress, csrfToken: session.csrfToken, source: "session-file" });
   }
   const active = readJson(path.join(DATA_DIR, "active-session.json"));
   if (active?.conversationId === sessionId && active?.lsAddress && active?.csrfToken) {
-    return { lsAddress: active.lsAddress, csrfToken: active.csrfToken };
+    raw.push({ lsAddress: active.lsAddress, csrfToken: active.csrfToken, source: "active-session" });
   }
   if (process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN) {
-    return {
+    raw.push({
       lsAddress: process.env.ANTIGRAVITY_LS_ADDRESS,
       csrfToken: process.env.ANTIGRAVITY_CSRF_TOKEN,
-    };
+      source: "env",
+    });
   }
-  return null;
+  for (const daemonCred of discoverDaemonCredentials()) {
+    raw.push(daemonCred);
+  }
+  const deduped = [];
+  const seen = new Set();
+  for (const cred of raw) {
+    const key = `${cred.lsAddress}\0${cred.csrfToken}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(cred);
+  }
+  return deduped;
 }
 
 function extractDeliveryRefs(line) {
@@ -254,28 +306,36 @@ async function main() {
   const pendingAuth = new Map();
   let queue = Promise.resolve();
 
-  const deliverItem = async ({ eventId, cleanLine, refs }, creds) => {
+  const deliverItem = async ({ eventId, cleanLine, refs }, candidates) => {
     if (delivered.has(eventId)) {
       pendingAuth.delete(eventId);
       return;
     }
-    try {
-      await sendAgentMessage(sessionId, `[code-director] ${cleanLine}`, creds);
-      delivered.add(eventId);
-      pendingAuth.delete(eventId);
-      process.stderr.write(`[code-director] ${new Date().toISOString()} pushed ${cleanLine.slice(0, 140)}\n`);
-      await commitReceipt(sessionId, refs);
-    } catch (error) {
-      process.stderr.write(`[code-director] ${new Date().toISOString()} send-message failed: ${error.message}\n`);
+    let lastError = null;
+    for (const creds of candidates) {
+      try {
+        await sendAgentMessage(sessionId, `[code-director] ${cleanLine}`, creds);
+        delivered.add(eventId);
+        pendingAuth.delete(eventId);
+        process.stderr.write(`[code-director] ${new Date().toISOString()} pushed (${creds.source} ${creds.lsAddress}) ${cleanLine.slice(0, 140)}\n`);
+        await commitReceipt(sessionId, refs);
+        return;
+      } catch (error) {
+        lastError = error;
+        process.stderr.write(`[code-director] ${new Date().toISOString()} send-message failed (${creds.source} ${creds.lsAddress}): ${error.message}\n`);
+      }
+    }
+    if (lastError) {
+      pendingAuth.set(eventId, { eventId, cleanLine, refs });
     }
   };
 
   const flushPendingAuth = async () => {
     if (pendingAuth.size === 0) return;
-    const creds = readSessionCredentials(sessionId);
-    if (!creds) return;
+    const candidates = resolveCredentialCandidates(sessionId);
+    if (candidates.length === 0) return;
     for (const item of [...pendingAuth.values()]) {
-      await deliverItem(item, creds);
+      await deliverItem(item, candidates);
     }
   };
 
@@ -294,8 +354,8 @@ async function main() {
     const cleanLine = line.replace(STRIP_DELIVERY_TAG_RE, "").trim();
     const item = { eventId, cleanLine, refs };
 
-    const creds = readSessionCredentials(sessionId);
-    if (!creds) {
+    const candidates = resolveCredentialCandidates(sessionId);
+    if (candidates.length === 0) {
       if (!pendingAuth.has(eventId)) {
         pendingAuth.set(eventId, item);
         process.stderr.write(`[code-director] ${new Date().toISOString()} missing lsAddress/csrfToken for session ${sessionId}; buffered ${eventId}\n`);
@@ -304,7 +364,7 @@ async function main() {
     }
 
     await flushPendingAuth();
-    await deliverItem(item, creds);
+    await deliverItem(item, candidates);
   };
 
   const rl = readline.createInterface({ input: eventsChild.stdout, crlfDelay: Infinity });
