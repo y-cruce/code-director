@@ -15,9 +15,17 @@ fi
 
 mkdir -p "$PLUGIN_DEST/scripts" "$SKILLS_DEST"
 cp "$PLUGIN_SRC/plugin.json" "$PLUGIN_DEST/plugin.json"
-cp "$PLUGIN_SRC/hooks.json" "$PLUGIN_DEST/hooks.json"
 cp "$PLUGIN_SRC/scripts/"*.mjs "$PLUGIN_DEST/scripts/"
 chmod +x "$PLUGIN_DEST/scripts/"*.mjs
+
+"$NODE_BIN" - "$PLUGIN_SRC/hooks.json" "$PLUGIN_DEST/hooks.json" "$NODE_BIN" <<'NODE'
+const fs = require("node:fs");
+const [srcFile, outFile, nodeBin] = process.argv.slice(2);
+const quotedNode = `'${nodeBin.replace(/'/g, "'\\''")}'`;
+const raw = fs.readFileSync(srcFile, "utf8");
+const rendered = raw.replace(/\bexec node\b/g, `exec ${quotedNode}`);
+fs.writeFileSync(outFile, rendered, "utf8");
+NODE
 
 DISPATCH_PATH="$HERE/skills/code-director/scripts/dispatch.sh"
 SIBLING_COMPANION="$(cd -P "$HERE/.." && pwd)/codex-plugin-cc/plugins/codex/scripts/codex-companion.mjs"

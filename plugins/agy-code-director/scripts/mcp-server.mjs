@@ -338,9 +338,22 @@ function ensureCompanionTaskIndexComplete(sessionId) {
   }
 }
 
+function buildChildPath(currentPath = "") {
+  const existing = currentPath.split(path.delimiter).filter(Boolean);
+  const seen = new Set(existing);
+  const extras = [
+    path.dirname(process.execPath),
+    path.join(os.homedir(), ".local", "bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ].filter((dir) => dir && !seen.has(dir));
+  return [...extras, ...existing].join(path.delimiter);
+}
+
 function childEnv(sessionId, sessionCwd = "") {
   const env = {
     ...process.env,
+    PATH: buildChildPath(process.env.PATH || ""),
     CLAUDE_PLUGIN_DATA: DATA_DIR,
     CODEX_COMPANION: COMPANION_PATH,
     CODEX_COMPANION_SESSION_ID: sessionId,
