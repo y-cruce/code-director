@@ -173,6 +173,7 @@ Executors can be wrong, and reports paraphrase intermediate state.
 - Spot-check one or two `file:line` claims before trusting a result.
 - Before acting on a deciding conclusion (a root cause, "message was lost", "turn is running"), inspect the raw data yourself (file, job state, command output).
 - A result missing which checks passed, or a conclusion with no `file:line` or commit, goes back as a `continue` asking for that; do not build on it.
+- For implementations, review the executor's `Design decision log` (taste and design choices not specified in the brief): send any choice that misses user intent back via `continue` to adjust, and surface notable choices to the user when they merit confirmation.
 - Give the user as fact only numbers and causes you checked yourself; mark everything else unverified and say what would confirm it.
 
 ### Judging plans and designs
