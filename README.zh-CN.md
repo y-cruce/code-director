@@ -146,24 +146,25 @@ DSH 依次查找显式 `EXECUTOR_COMMAND`、`CODEX_DIRECTOR_DSH_COMMAND`、PATH 
 
 派单写 `EXECUTOR: dsh`；继续对话写 `MODE: continue`、`THREAD: <返回的 session id>`，自动恢复该线程记录的命令和 profile，已有 DSH 线程继续沿用旧启动配置。一轮结束后进程可退出，下次通过 `session/resume` 恢复上下文，插件保留事件历史。可选的社区适配器内置 steering、`default`/`plan` 模式和 `session/load`。steering 仍由原 prompt 响应结束回合；`message --queue` 用于下一轮，`--interrupt` 取消当前轮后执行新指令。默认只选择 `allow_once` 权限；`EXECUTOR_PERMISSIONS: ask` 把选项交给 Director。省略 `MODEL` 时保留 DSH 配置的模型。设 `CODEX_DIRECTOR_EXECUTOR=dsh` 可将它设为默认执行器。[安装与回退说明](skills/code-director/references/executors.md) 中两套 home 的会话分别管理；回退新派单时，指定原 `dsh` 程序和 `EXECUTOR_ARGS: ["--profile","acp"]`。
 
-Antigravity 使用 CLI 自带的 `agy acp`（已验证 1.5.6），复用 CLI 登录和 MCP 配置。优先使用 `~/.local/bin/agy`，避开终端包装脚本，其次查 PATH。派单写 `EXECUTOR: antigravity`，原生工具传 `executor: "antigravity"`。`EXECUTOR_ARGS` 默认 `["acp"]`，`EXECUTOR_MODE` 可指定 `default`、`accept-edits`、`auto`、`plan`。权限默认 `allow-once`，子进程继承 companion 的网络环境。
+派单写 `EXECUTOR: agy` 或 `executor: "antigravity"`，运行 CLI 自带的 `agy acp`。优先使用 `~/.local/bin/agy`，其次查 PATH。`EXECUTOR_MODE` 可指定 `default`、`accept-edits`、`auto`、`plan`。权限默认 `allow-once`，子进程继承 companion 的网络环境。
 
-CLI 原生读取 `~/.gemini/config/mcp_config.json`，包括 `serverUrl` HTTP 配置，无需单独的 helper 或 MCP 字段转换。
+新任务优先使用显式 `EXECUTOR_ARGS`。否则，`CODEX_DIRECTOR_ANTIGRAVITY_GEMINI_DIR` 非空时指定配置根（绝对路径或相对 HOME），设为空串时强制使用 `["acp"]`。未设置该变量时，若 `~/.gemini/executor/GEMINI.md` 存在则自动传 `--gemini-dir .gemini/executor`，否则保留 `["acp"]`。续接沿用原线程的命令和参数，已有会话无需迁移。
 
 agy 本轮活跃时可以 steer，包括命令运行期间。若 agy 在命令未完成时提前返回 `end_turn`，驱动会等待原生工具状态，命令结束后在同一 job 自动接续。等待期间拒绝 steer，可用 queue 留到下一轮，或用 interrupt 立即纠偏。后台命令在 interrupt 后继续运行，需要停止时请在新指令里写明。多次等待共用 30 分钟上限，超时会列出剩余命令。原生 `IsDaemon: true` 常驻进程不纳入等待。详情与回退见插件 `scripts/agy-acp/README.md`。
 
-`agy` 是 `antigravity` 的等价别名，`executor` 字段和 `EXECUTOR` 头部都接受这两种写法，也可交替续接同一会话。技能安装路径是指向本 checkout 的软链接，新开的 Claude Code 会话会读取更新后的技能。旧版插件的工具选项尚无这两个名称时，技能会通过已有的 `executor: "acp"` 调用服务，传入绝对 CLI 路径、`["acp"]` 参数和 `allow-once` 权限；Bash 的两种执行器写法也均可用。
+`agy` 是 `antigravity` 的等价别名，`executor` 字段和 `EXECUTOR` 头部都接受这两种写法，也可交替续接同一会话。技能安装路径是指向本 checkout 的软链接，新开的 Claude Code 会话会读取更新后的技能。旧版插件的工具选项尚无这两个名称时，技能会通过已有的 `executor: "acp"` 调用服务，传入绝对 CLI 路径、所选 Gemini 根目录对应的启动参数和 `allow-once` 权限；Bash 的两种执行器写法也均可用。
 
 针对需要内部拆块并行的大型复杂任务，可在派给 `agy`/`antigravity` 的新建 `investigate`/`implement` 任务上显式开启 `swarm: true`（Bash 头部 `SWARM: yes`）。`dispatch.sh` 会把 `/swarm ` 置于 prompt 第 0 字符以确保 `agy acp` 展开原生 swarm 技能，并在末尾附加无头 swarm 约束（不拉 `narrator`、保留 `monitor`、向每个 worker 传入绝对 `CWD`、并行写手使用 `workspace: "inherit"` 并按互不重叠文件/目录分工——多根目录 ACP 会话含非 Git 技能目录不支持 `share`/`branch`、不设评审或校验成员、只跑可执行检查并按工作包列出提交号、并在 `CWD` 验收后再发 `[done]`；交付后由 Freehand 评审这些提交）；插件侧同步切分多轮唤醒消息，并在任务面板展示可读的 swarm 工具标题与成员状态。Swarm 为显式按需启用且配额消耗较快；worker 运行期间主 ACP 流无事件推送，`status` 会自动读取本机 swarm 状态补充成员列表、最新板消息和真实活跃时间，超长任务也可在任务书中按需约定关键里程碑通过 `notify-director` 主动推送。
 
-在本 checkout 中给 Antigravity CLI 和 ACP 安装共享执行技能：
+要隔离执行器的会话和角色配置，在本仓库根目录链接 `codex-executor` 并单独登录。保留主侧的 Director 技能和面板插件。
 
 ```bash
-mkdir -p ~/.gemini/antigravity-cli/skills
-ln -s "$PWD/skills/codex-executor" ~/.gemini/antigravity-cli/skills/codex-executor
+mkdir -p ~/.gemini/executor/config/skills
+ln -s "$PWD/skills/codex-executor" ~/.gemini/executor/config/skills/codex-executor
+agy acp --gemini-dir .gemini/executor --login
 ```
 
-目录软链接让技能随本 checkout 更新，新建 Antigravity 会话即可发现它。
+最后写入 `~/.gemini/executor/GEMINI.md`，只放执行器规则。该根目录下 `config/mcp_config.json` 配置业务 MCP，`antigravity-cli/settings.json` 配置模型。可用 `config/skills.json` 共享通用技能并排除 Director 技能，详见[执行器说明](skills/code-director/references/executors.md)。
 
 Freehand（`EXECUTOR: freehand` / `fhd`，原生工具传 `executor: "freehand"` / `"fhd"`）未显式指定 `EXECUTOR_COMMAND` 时默认运行 `skills/code-director/scripts/freehand-acp.sh`，依次查找 `CODEX_DIRECTOR_FREEHAND_COMMAND`、可执行的 `~/.local/bin/freehand`、PATH 上的 `freehand`。启动器仅在任务 `cwd` 尚无信任记录时调用 Freehand 自身的 `session.set_trust` 将其标记为信任（新建 linked worktree 可正常加载 `AGENTS.md` 与项目技能，同时保留用户明确标记的不信任决定），同时把 Codex 启用的用户技能（`$CODEX_HOME/skills` 与 `~/.agents/skills`，过滤 `config.toml` 中停用的项，并链接本仓库的 `skills/codex-executor` 和 `skills/code-review`）同步软链到 `~/.freehand/skills`，再执行 `freehand acp`。新会话的 `MODEL` 和 `EXECUTOR_EFFORT`（`none|low|medium|high|xhigh|max`）会转为放在 `acp` 之前的 `--model`、`--effort`，两者都不给时沿用 Freehand 默认配置；两者仅对新会话生效，`continue` 时不要带（带 `MODEL` 会以 `UNSUPPORTED_CAPABILITY` 失败）。`continue` 通过 `session/load` 恢复上下文并在新回合开始前丢弃历史回放，运行中 `steer` 会自动打断当前轮并在同一会话重新规划后继续。
 

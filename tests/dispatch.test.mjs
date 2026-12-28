@@ -122,6 +122,7 @@ else {
   delete env.CODEX_COMPANION_TRANSCRIPT_PATH;
   delete env.CODEX_COMPANION_SESSION_ID;
   delete env.CODEX_DIRECTOR_DSH_ARGS;
+  delete env.CODEX_DIRECTOR_ANTIGRAVITY_GEMINI_DIR;
   const localAgy = path.join(cwd, ".local/bin/agy");
   fs.mkdirSync(path.dirname(localAgy), { recursive: true });
   fs.writeFileSync(localAgy, "#!/bin/sh\n", { mode: 0o755 });
@@ -164,6 +165,28 @@ else {
         assert.doesNotMatch(prompt, /notify-director|notify_director|ask-director|request_user_input|APFS|dependency caches|submodule/i);
       }
     }
+  }
+  const executorRoot = path.join(cwd, ".gemini/executor");
+  fs.mkdirSync(executorRoot, { recursive: true });
+  fs.writeFileSync(path.join(executorRoot, "GEMINI.md"), "Executor rules");
+  const customRoot = '/custom/agy "quoted"\\root';
+  for (const row of [
+    { expected: ["acp", "--gemini-dir", ".gemini/executor"] },
+    { root: customRoot, expected: ["acp", "--gemini-dir", customRoot] },
+    { root: "~/.gemini/custom", expected: ["acp", "--gemini-dir", path.join(cwd, ".gemini/custom")] },
+    { root: "", expected: ["acp"] },
+    { root: customRoot, extra: 'EXECUTOR_ARGS: ["acp","--stdio"]\n', expected: ["acp", "--stdio"] },
+    { root: customRoot, mode: "continue", extra: "THREAD: session-test\n" }
+  ]) {
+    const agyEnv = { ...env, HOME: cwd };
+    if (row.root !== undefined) agyEnv.CODEX_DIRECTOR_ANTIGRAVITY_GEMINI_DIR = row.root;
+    const result = spawnSync("bash", [SCRIPT, "dispatch"], { cwd, env: agyEnv, encoding: "utf8",
+      input: `MODE: ${row.mode ?? "investigate"}\nNAME: agy root\nCWD: ${cwd}\nEXECUTOR: agy\n${row.extra ?? ""}\nInspect.\n` });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const args = JSON.parse(fs.readFileSync(recording, "utf8"));
+    const index = args.indexOf("--executor-args");
+    if (row.mode === "continue") assert.equal(index, -1, "restore the thread's original arguments");
+    else assert.deepEqual(JSON.parse(args[index + 1]), row.expected);
   }
   const pathDsh = path.join(cwd, "bin/dsh");
   fs.mkdirSync(path.dirname(pathDsh), { recursive: true });

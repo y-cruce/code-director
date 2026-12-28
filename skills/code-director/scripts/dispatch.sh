@@ -413,7 +413,22 @@ PY
           echo "CODEX_FAILED: agy not found; install agy with the acp subcommand or set CODEX_DIRECTOR_ANTIGRAVITY_COMMAND"; exit 1
         fi
         unset CODEX_COMPANION_ACP_MODE CODEX_COMPANION_ACP_MODEL
-        CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-[\"acp\"]}")
+        local AGY_DEFAULT_ARGS='["acp"]'
+        if [ "$MODE" != continue ] && [ -z "$EXECUTOR_ARGS" ]; then
+          if [ "${CODEX_DIRECTOR_ANTIGRAVITY_GEMINI_DIR+set}" ]; then
+            if [ -n "$CODEX_DIRECTOR_ANTIGRAVITY_GEMINI_DIR" ]; then
+              local agy_gemini_dir="$CODEX_DIRECTOR_ANTIGRAVITY_GEMINI_DIR"
+              case "$agy_gemini_dir" in
+                "~") agy_gemini_dir="$HOME" ;;
+                "~/"*) agy_gemini_dir="$HOME/${agy_gemini_dir:2}" ;;
+              esac
+              AGY_DEFAULT_ARGS=$(python3 -c 'import json, sys; print(json.dumps(["acp", "--gemini-dir", sys.argv[1]]))' "$agy_gemini_dir") || exit 1
+            fi
+          elif [ -f "$HOME/.gemini/executor/GEMINI.md" ]; then
+            AGY_DEFAULT_ARGS='["acp","--gemini-dir",".gemini/executor"]'
+          fi
+        fi
+        CMD+=(--executor acp --executor-command "$EXECUTOR_COMMAND" --executor-args "${EXECUTOR_ARGS:-$AGY_DEFAULT_ARGS}")
         EXECUTOR_PERMISSIONS="${EXECUTOR_PERMISSIONS:-allow-once}" ;;
       cca)
         if [ -z "$EXECUTOR_COMMAND" ]; then
