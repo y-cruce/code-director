@@ -3,9 +3,9 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="${CODEX_HOME:-$HOME/.codex}/skills"
-# install.sh passes codex-executor alone: Claude's executors need only that skill.
+# Default to codex-executor; callers may still pass explicit skill names.
 SKILLS=("$@")
-[ ${#SKILLS[@]} -gt 0 ] || SKILLS=(codex-director codex-executor)
+[ ${#SKILLS[@]} -gt 0 ] || SKILLS=(codex-executor)
 
 mkdir -p "$DEST"
 for NAME in "${SKILLS[@]}"; do
@@ -25,4 +25,3 @@ for NAME in "${SKILLS[@]}"; do
 done
 
 echo 'Available on your next Codex turn.'
-[ "${SKILLS[0]}" != codex-director ] || echo 'Invoke the director with $codex-director; its executors load $codex-executor.'

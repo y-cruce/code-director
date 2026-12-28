@@ -123,7 +123,7 @@ Call the `answer` tool with the job, request id, and `answers` keyed by the exac
 
 ## Brief template
 
-The brief goes to an executor with none of your conversation. Write it completely and concretely, in Chinese including headings—for task briefs, `continue` rounds, review focus text, messages and answers. Keep code identifiers, commands, paths and quoted log lines verbatim. Quote the user's rules verbatim too: do not narrow them, and do not list an alternative the user never mentioned, because executors treat anything in the brief as allowed.
+The brief goes to an executor with none of your conversation. Write it completely and concretely, in Chinese including headings—for task briefs, `continue` rounds, review focus text, messages and answers. Keep code identifiers, commands, paths and quoted log lines verbatim. Quote the user's rules verbatim too: do not narrow them, and do not list an alternative the user never mentioned, because executors treat anything in the brief as allowed. Separate explicit user requirements from taste or design choices you added yourself while writing the brief, picking a plan, or answering questions—track your own unconfirmed design choices (with alternatives considered and why) so the brief does not mask them from the final decision log.
 
 ```
 ## 目标
@@ -173,7 +173,7 @@ Executors can be wrong, and reports paraphrase intermediate state.
 - Spot-check one or two `file:line` claims before trusting a result.
 - Before acting on a deciding conclusion (a root cause, "message was lost", "turn is running"), inspect the raw data yourself (file, job state, command output).
 - A result missing which checks passed, or a conclusion with no `file:line` or commit, goes back as a `continue` asking for that; do not build on it.
-- For implementations, review the executor's `Design decision log` (taste and design choices not specified in the brief): send any choice that misses user intent back via `continue` to adjust, and surface notable choices to the user when they merit confirmation.
+- For implementations, review the executor's `Design decision log` (taste and design choices not specified in the brief): send any choice that misses user intent back via `continue` to adjust. When delivering to the user, merge any unconfirmed design choices you made yourself (while writing briefs, choosing plans, or answering questions) with the executor's surviving entries into one `Design decision log`—keeping explicit user requirements distinct so nothing added along the way is hidden.
 - Give the user as fact only numbers and causes you checked yourself; mark everything else unverified and say what would confirm it.
 
 ### Judging plans and designs
