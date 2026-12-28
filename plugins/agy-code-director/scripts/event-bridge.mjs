@@ -234,10 +234,11 @@ async function commitReceipt(sessionId, refs) {
   try {
     const checked = await runIngressCommand("check", { refs, sessionId });
     if (Array.isArray(checked?.pending) && checked.pending.length > 0) {
-      await runIngressCommand("accept", { events: checked.pending, route: "agy-bridge" });
+      await runIngressCommand("accept", { events: checked.pending.map(({ event }) => event), route: "agy-bridge" });
     }
-  } catch {
-    // Best-effort receipt commit; in-memory dedup still prevents duplicates.
+  } catch (error) {
+    const eventIds = refs.map((ref) => decodeEventId(ref) || ref).join(",");
+    process.stderr.write(`[code-director] ${new Date().toISOString()} receipt commit failed eventId=${eventIds}: ${error.message}\n`);
   }
 }
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -232,4 +232,46 @@ fs.writeFileSync(${JSON.stringify(captureFile)}, JSON.stringify({
   assert.equal(captured.csrfToken, "live-hub-csrf-token");
   assert.equal(captured.argv[2], "sess-hub");
   assert.match(captured.argv[3], /^\[code-director\] DONE job=job-42/);
+});
+
+test("event-bridge commits a receipt and another workspace does not replay the event", async (t) => {
+  const companion = process.env.CODEX_COMPANION
+    || path.resolve(REPO_ROOT, "../codex-plugin-cc/plugins/codex/scripts/codex-companion.mjs");
+  const { DirectorPublisher, eventPaths } = await import(path.join(path.dirname(companion), "lib/director-delivery.mjs"));
+  const tmp = makeTmp("agy-bridge-receipt-");
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const first = path.join(tmp, "first");
+  const second = path.join(tmp, "second");
+  fs.mkdirSync(first);
+  fs.mkdirSync(second);
+  const sessionId = "receipt-test";
+  const stateDir = path.join(tmp, "state", "first");
+  const job = { id: "job-42", sessionId, workspaceRoot: first, status: "completed" };
+  const eventId = new DirectorPublisher().publish(job, "job.completed", {}, stateDir);
+  const { item, receipt } = eventPaths({ eventId, sessionId, stateDir });
+  const agentApi = path.join(tmp, "agentapi");
+  fs.writeFileSync(agentApi, '#!/bin/sh\necho "$4" >> "$HOME/messages"\n', { mode: 0o755 });
+
+  function runBridge(cwd) {
+    const result = spawnSync(process.execPath, [EVENT_BRIDGE, "--cwd", cwd, "--session", sessionId,
+      "--poll-ms", "10", "--exit-idle-ms", "30"], {
+      env: {
+        PATH: process.env.PATH, HOME: tmp, CLAUDE_PLUGIN_DATA: tmp,
+        CODEX_COMPANION: companion, CODE_DIRECTOR_AGENTAPI: agentApi,
+        ANTIGRAVITY_LS_ADDRESS: "localhost:14400", ANTIGRAVITY_CSRF_TOKEN: "test",
+      },
+      encoding: "utf8", timeout: 10000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+  }
+
+  const messages = () => fs.readFileSync(path.join(tmp, "messages"), "utf8");
+  runBridge(first);
+  const firstPush = messages();
+  assert.match(firstPush, /^\[code-director\] DONE job=job-42 .*\n$/);
+  assert.ok(fs.existsSync(receipt), "a successful push must persist its receipt");
+  assert.equal(JSON.parse(fs.readFileSync(receipt, "utf8")).eventId, eventId);
+  assert.equal(fs.existsSync(item), false);
+  runBridge(second);
+  assert.equal(messages(), firstPush);
 });
